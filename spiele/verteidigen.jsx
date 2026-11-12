@@ -1058,7 +1058,7 @@ const DefenseRound = ({ set, opts, words, prog, onDone, onBack, onResult }) => {
     if (e.hintKey !== key) {
       const item = dfItem(e), sol = firstAlt(solutionOf(item));
       const word = opts.forms ? sol : stripArticle(straightQuotes(sol).toLowerCase(), langOf(set, item, 'answer'));
-      const h = opts.hints ? promptHint(item) : '';
+      const h = opts.hints ? promptHint(item, set) : '';
       e.hintKey = key;
       e.hint = dfCut(`${dfHintShape(word, lvl)}${h ? ' ' + h : ''}`, 26);
     }
@@ -1093,7 +1093,7 @@ const DefenseRound = ({ set, opts, words, prog, onDone, onBack, onResult }) => {
   const target = targetOf();
   const targetItem = target && dfItem(target);
   const waveLabel = g.boss ? t('dfBossWave') : t('dfWave', g.wave + 1, g.waves.length);
-  const hint = targetItem && opts.hints && promptHint(targetItem);
+  const hint = targetItem && opts.hints && promptHint(targetItem, set);
   const coming = g.pending.flatMap((s) => s.items.map((item) => ({ item, ret: s.ret })));
   const specials = DF_SPECIALS.filter(offered);
 

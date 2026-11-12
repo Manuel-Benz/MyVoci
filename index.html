@@ -716,6 +716,8 @@
         tolLooseHint: 'Auch Akzente und Artikel sind egal.',
         examShort: 'Vollbild, Lösungen erst am Ende',
         showHints: 'Hinweise zeigen',
+        conj_a: 'a-Konjugation', conj_e: 'e-Konjugation', conj_i: 'i-Konjugation',
+        conj_k: 'konsonantische Konjugation', conj_m: 'gemischte Konjugation', conj_x: 'unregelmässig', conjDep: 'Deponens',
         copyWrong: 'Nach einem Fehler die Lösung einmal abtippen',
         start: 'Üben starten',
         nothingSelected: 'Keine Wörter in dieser Auswahl.',
@@ -1160,6 +1162,8 @@
         tolLooseHint: 'Accents and articles are ignored too.',
         examShort: 'full screen, answers at the end',
         showHints: 'Show hints',
+        conj_a: '1st conjugation', conj_e: '2nd conjugation', conj_i: '4th conjugation',
+        conj_k: '3rd conjugation', conj_m: '3rd conjugation (-iō)', conj_x: 'irregular', conjDep: 'deponent',
         copyWrong: 'After a mistake, type the answer once',
         start: 'Start practising',
         nothingSelected: 'No words in this selection.',
@@ -1834,6 +1838,8 @@
       }).filter((e) => e.item)
       : [{ mark: '', item: text.trim() }].filter((e) => e.item));
     const listItems = (text) => listEntries(text).map((e) => e.item);
+    // Erste Alternative ohne Klammern: was vorgelesen und im Buchstabensalat gezeigt wird (auch Lateinverben, s. laConj)
+    const firstAlt = (solution) => (listItems(solution)[0] || '').split(/\s*\/\s*/)[0].replace(/[()]/g, '').replace(/\s+/g, ' ').trim();
     const joinAnswer = (lines) => {
       const ls = lines.map((x) => x.trim()).filter(Boolean);
       return ls.some(isListLine) ? ls.join('\n') : ls.join(' / ');
@@ -2359,8 +2365,8 @@
     const baseNorm = (s) => straightQuotes(s)
       .replace(/ß/g, 'ss').replace(/\s*'\s*/g, "'")
       .replace(/\s+/g, ' ').replace(/[.!?…]+$/, '').trim();
-    const stripArticle = (s, lang) => {
-      for (const art of ARTICLES[lang] || []) {
+    const stripArticle = (s, lang, list = ARTICLES[lang]) => {
+      for (const art of list || []) {
         if (s === art) continue;
         if (art.endsWith("'") ? s.startsWith(art) : s.startsWith(art + ' ')) return s.slice(art.length).trim();
       }
@@ -2574,6 +2580,98 @@
       for (const s of word.s || []) if ((gap = splitSentence(s, word.b))) break;
       gapCache.set(word, gap);
       return gap;
+    };
+
+    // ---------- Latein: Konjugation ----------
+    // Bei Lateinverben steht die Konjugationsklasse immer bei der Lateinseite
+    // (wie ein HF:/HA:-Hinweis: als Frage sofort, als Lösung erst mit ihr).
+    // Nichts in der Datei, abgeleitet aus dem Infinitiv: -āre a-, -ēre e-,
+    // -īre i-, -ere konsonantisch, mit erster Person auf -iō (oder bekanntem
+    // Stamm: capere, -ficere …) gemischt; Deponentien -ārī/-ērī/-īrī, auf -ī
+    // nur mit «-or» daneben oder bekanntem Stamm (sonst wäre līberī ein Verb).
+    // Ohne Längen ist -ere zweideutig (placere/legere): gilt nur, wenn das
+    // Wort oder das Set sonst Längen setzt, oder mit erster Person. Ein Artikel
+    // auf der anderen Seite (das Meer — mare) heisst: kein Verb. Steht die
+    // Klasse schon im Hinweis, bleibt es bei dem.
+    const LA_IRREGULAR = /^(?:(?:ab|ad|de|in|inter|ob|prae|prod|sub|super)?esse|posse|(?:ab|ad|co|ex|in|inter|ob|per|praeter|prod|red|sub|trans)?ire|[a-z]*ferre|velle|nolle|malle|fieri)$/;
+    // Nur mit Längen gefragt: iacere (werfen) ist dann nicht iacēre (liegen)
+    const LA_MIXED = /(?:^cap|fac|^cup|^rap|fug|^sap|^quat|^iac|^par|spic|cip|fic|rip|cut|(?:al|^e|pel)lic|^(?:ab|ad|con|de|e|in|ob|pro|re|sub|tra|trans)ic)ere$/;
+    const LA_MIXED_DEP = /^(?:pat|mor|[a-z]*gred)i$/;
+    const LA_CONS_DEP = /(?:sequi|loqui|^uti|^frui|^queri|[aei]sci|^labi|^niti|plecti)$/;
+    const MACRON = /[āēīōūȳ]/;
+    // Längen aus PDFs kommen oft zerlegt (a + U+0304): erst zusammensetzen
+    const laText = (s) => (s || '').normalize('NFC').toLowerCase();
+    const macronCache = new WeakMap();
+    const usesMacrons = (words) => {
+      if (!macronCache.has(words)) macronCache.set(words, words.some((w) => MACRON.test(laText(w.a)) || MACRON.test(laText(w.b))));
+      return macronCache.get(words);
+    };
+    // Steht die Klasse schon im Hinweis? «a-Konj.», «Konjugation» — nicht
+    // «ut + Konj.», das ist der Konjunktiv
+    const CONJ_GIVEN = /konjugation|conjugation|\b(?:[aei]|kons\.?|gem\.?)[-\s]?konj/i;
+    // Klasse eines lateinischen Eintrags ('a' … 'x', mit `dep`) oder null
+    const laConj = (text, extra, macrons) => {
+      const parts = laText(firstAlt(text)).split(',').map((p) => p.trim().replace(/[!?.…]+$/, ''));
+      // Alle Formen ohne Längen, erst gebaut, wenn eine Endung zweideutig ist
+      let tokens;
+      const has = (stem, end) => (tokens ||= new Set([...parts, ...extra.map(laText)]
+        .flatMap((p) => stripAccents(p).split(/[\s,;/()]+/)))).has(stem + end);
+      for (const p of parts) {
+        const w = (/^(?:s[eē]\s+)?(\S+)$/.exec(p) || [])[1];
+        if (!w) continue;
+        const plain = stripAccents(w);
+        if (LA_IRREGULAR.test(plain)) return { c: 'x' };
+        const dep = /([āēī])rī$/.exec(w);
+        if (dep) return { c: stripAccents(dep[1]), dep: true };
+        const end = /([āaēīi])re$/.exec(w);
+        if (end) return { c: stripAccents(end[1]) };
+        if (/ere$/.test(w)) {
+          const stem = plain.slice(0, -3);
+          if (has(stem, 'io')) return { c: 'm' };
+          if (has(stem, 'eo')) return { c: 'e' };
+          if (has(stem, 'o')) return { c: 'k' };
+          if (!(macrons || MACRON.test(w))) continue;
+          return { c: LA_MIXED.test(plain) ? 'm' : 'k' };
+        }
+        if (/i$/.test(plain)) {
+          const stem = plain.slice(0, -1);
+          if (has(stem, 'ior') || LA_MIXED_DEP.test(plain)) return { c: 'm', dep: true };
+          // ohne Längen: hortari/hortor, vereri/vereor, partiri/partior
+          const v = /([aei])ri$/.exec(plain);
+          if (v && has(plain.slice(0, -3), { a: 'or', e: 'eor', i: 'ior' }[v[1]])) return { c: v[1], dep: true };
+          if (has(stem, 'or') || LA_CONS_DEP.test(plain)) return { c: 'k', dep: true };
+        }
+      }
+      return null;
+    };
+    // Nur Artikel, mit denen ein Nomen anfängt: «den Hof machen» bleibt ein Verb
+    const NOUN_ARTICLES = Object.fromEntries(Object.entries(ARTICLES)
+      .map(([lang, list]) => [lang, lang === 'de' ? ['der', 'die', 'das', 'ein', 'eine'] : list.filter((a) => a !== 'to')]));
+    // Klasse der Seite `side` ('a'/'b') eines Worts, falls das die Lateinseite
+    // ist und dort ein Verb steht. Gemerkt pro Set und Wort wie gapFor: Übung
+    // (bei jedem Tastendruck), Verteidigen und Wortliste fragen immer wieder.
+    const conjCache = new WeakMap();
+    const conjOf = (set, word, side) => {
+      const langs = set && set.langs;
+      if (!langs || word.src != null || langs[0] === langs[1]) return null;
+      const i = side === 'a' ? 0 : 1;
+      if (langs[i] !== 'la') return null;
+      if (!conjCache.has(set.words)) conjCache.set(set.words, new WeakMap());
+      const cache = conjCache.get(set.words);
+      if (cache.has(word)) return cache.get(word);
+      const other = side === 'a' ? 'b' : 'a';
+      const notes = [word.h, word['h' + side]].filter(Boolean);
+      const otherText = straightQuotes(firstAlt(word[other])).toLowerCase();
+      const r = notes.some((h) => CONJ_GIVEN.test(h)) || stripArticle(otherText, langs[1 - i], NOUN_ARTICLES[langs[1 - i]]) !== otherText
+        ? null : laConj(word[side], notes, usesMacrons(set.words));
+      cache.set(word, r);
+      return r;
+    };
+    // Was zu einer Seite gehört (HF:/HA: und die Konjugation) — für Frage,
+    // Lösung und Wortliste an einer Stelle
+    const sideHint = (set, word, side) => {
+      const r = conjOf(set, word, side);
+      return [word['h' + side], r && t(`conj_${r.c}`) + (r.dep ? `, ${t('conjDep')}` : '')].filter(Boolean).join(' · ');
     };
 
     // ---------- Vorlesen ----------
@@ -4169,15 +4267,16 @@
     const StageDot = ({ s, className = '' }) => <span className={`inline-block w-2.5 h-2.5 rounded-full shrink-0 ${BOX_COLORS[s]} ${className}`} />;
     // Die aufgeklappte Wortliste der Set-Seite hängt nur an Wörtern und
     // Lernstand: jeder Tastendruck in «von/bis» zeichnete sonst alle Zeilen neu.
-    const WordList = memoLang(({ words, prog }) => (
+    const WordList = memoLang(({ set, prog }) => (
       <ol className="wortliste text-sm text-text space-y-1">
-        {words.map((w, i) => {
+        {set.words.map((w, i) => {
           const r = prog[wordKey(w)];
+          const notes = [w.h, sideHint(set, w, 'a'), sideHint(set, w, 'b')].filter(Boolean);
           return (
             <li key={i} className="flex items-start gap-2">
               <StageDot s={stageOf(r)} className="mt-1.5" />
               <span className="text-text-3 w-6 shrink-0 text-right">{i + 1}.</span>
-              <span className="flex-1 min-w-0 break-words"><b>{inline(w.a)}</b> — {inline(w.b)}{(w.h || w.ha || w.hb) && <span className="text-text-3"> ({[w.h, w.ha, w.hb].filter(Boolean).join(' · ')})</span>}</span>
+              <span className="flex-1 min-w-0 break-words"><b>{inline(w.a)}</b> — {inline(w.b)}{notes.length > 0 && <span className="text-text-3"> ({notes.join(' · ')})</span>}</span>
               {w.img && <WordImage url={w.img} width={64} className="w-5 h-5 p-px shrink-0 border border-linie" />}
             </li>
           );
@@ -4454,7 +4553,7 @@
             </div>
 
             <Collapsible title={`${t(forms ? 'formList' : 'wordList')} (${n})`} open={listOpen} onToggle={() => setListOpen((v) => !v)}>
-              <WordList words={pool.words} prog={prog} />
+              <WordList set={pool} prog={prog} />
             </Collapsible>
           </div>
           {dialogNode}
@@ -4486,14 +4585,13 @@
     const promptOf = (item) => (item.dir === 'ab' ? item.word.a : item.word.b);
     // Hinweise zur Frage: H: immer, HF:/HA: nur der gefragten Seite (der der
     // gesuchten verriete das Wort, er kommt erst mit der Lösung)
-    const promptHint = (item) => [item.word.h, item.dir === 'ab' ? item.word.ha : item.word.hb].filter(Boolean).join(' · ');
+    // Bei Lateinverben dazu die Konjugation der gefragten Seite (sideHint)
+    const promptHint = (item, set) => [item.word.h, sideHint(set, item.word, item.dir === 'ab' ? 'a' : 'b')].filter(Boolean).join(' · ');
     // Die übrigen Lösungen der Runde: wer eine davon exakt tippt, hat
     // verwechselt, nicht sich vertippt (s. checkAnswer)
     const otherSolutions = (words, item, solution) => words.map((w) => (item.dir === 'ab' ? w.b : w.a)).filter((s) => s !== solution);
     const solutionOf = (item) => (item.dir === 'ab' ? item.word.b : item.word.a);
     const langOf = (set, item, side) => set.langs && set.langs[(item.dir === 'ab') === (side === 'prompt') ? 0 : 1];
-    // Erste Alternative ohne Klammern: was vorgelesen und im Buchstabensalat gezeigt wird
-    const firstAlt = (solution) => (listItems(solution)[0] || '').split(/\s*\/\s*/)[0].replace(/[()]/g, '').replace(/\s+/g, ' ').trim();
     // Drei Ablenker aus demselben Set, gleiche Seite, nie die Lösung selbst.
     // Bei Formen zuerst aus derselben Tabelle (`src`): «amas» gegen «amat»
     // prüft die Endung, «amas» gegen «rosarum» nichts.
@@ -5060,8 +5158,8 @@
       // gefragten sofort, bei der gesuchten erst mit der Lösung. Sonst
       // verraten Stammformen oder Genitiv das gesuchte Wort.
       const showHints = opts.hints && !exam;
-      const hint = showHints && promptHint(item);
-      const answerHint = showHints && (item.dir === 'ab' ? item.word.hb : item.word.ha);
+      const hint = showHints && promptHint(item, set);
+      const answerHint = showHints && sideHint(set, item.word, item.dir === 'ab' ? 'b' : 'a');
       const answerHintLine = answerHint && <div className="text-sm text-text-2 mt-1">{answerHint}</div>;
       const needNote = task.need && (
         <div className="text-sm font-semibold text-akzent-text mb-2">{t(HAND_MODES.includes(mode) ? 'needAllPen' : 'needAll', task.need.length)}</div>

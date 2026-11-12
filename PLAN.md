@@ -4,6 +4,13 @@ Vokabeltrainer für den Unterricht, komplett clientseitig wie MyMemory: eine
 `index.html`, kein Backend, gespeichert im Browser, geteilt per Direktlink/QR.
 Live: https://manuel-benz.github.io/MyVoci/
 
+**Stand (12.11.2026):** **Latein: Konjugation automatisch**: Lateinverben zeigen
+ihre Klasse (a-, e-, i-, konsonantische, gemischte Konjugation, unregelmässig,
+Deponens) bei der Lateinseite, wie ein HF:/HA:-Hinweis — beim Üben, in der
+Wortliste und in Verteidigen. Abgeleitet aus Infinitiv und Stammformen, nichts in
+der Datei. Danach Review (high, 8 Befunde, alle behoben) und /simplify (Ergebnis
+pro Wort gemerkt, Beschriftung in I18N). Headless geprüft, auf dem iPad noch nicht.
+
 **Stand (26.10.2026):** **Fachbegriffe** (Biologie u. a.): `Fach: Biologie` legt
 ein Set im Ordner des Fachs ab statt nach Sprache, bei `de → de` heissen die Seiten
 Erklärung (`F:`) und Begriff (`A:`, den sucht der Lückentext), eigener KI-Prompt

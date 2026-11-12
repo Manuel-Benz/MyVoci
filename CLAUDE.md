@@ -142,6 +142,20 @@ Biologie `de → la` behält die Sprachnamen, `formSet` streicht das Fach); `sid
 einmal. Eigener KI-Prompt (`KI_TERMS_DE`/`_EN`, zweiter Knopf im Kasten
 «Voci-Set erstellen», `kiPrompt(terms)`); im Editor das Feld «Fach».
 
+**Latein: Konjugation** (`conjOf`/`sideHint`, Abschnitt «Latein: Konjugation»): bei
+Lateinverben steht die Konjugationsklasse automatisch bei der Lateinseite, wie
+ein `HF:`/`HA:`-Hinweis (Frage sofort, Lösung erst mit ihr, Wortliste der
+Set-Seite, Verteidigen über `promptHint(item, set)`). Nichts in der Datei:
+`laConj` liest den Infinitiv (auch aus Stammformen mit Kommas), -āre/-ēre/-īre,
+-ere konsonantisch bzw. gemischt (erste Person auf -iō oder `LA_MIXED`),
+Deponentien, `LA_IRREGULAR` (esse, īre, ferre … samt Komposita). Ohne Längen
+ist -ere zweideutig: nur wenn das Set sonst Längen setzt (`usesMacrons`) oder
+die erste Person dasteht. Ein Artikel auf der anderen Seite (das Meer — mare)
+oder ein Hinweis mit der Klasse («a-Konj.», nicht «ut + Konj.») schaltet es
+ab. Nicht bei Wortformen. Alles, was eine Seite an Hinweisen zeigt, läuft über
+`sideHint`; das Ergebnis ist pro Set und Wort gemerkt (`conjCache`), die
+Beschriftung kommt aus `I18N` (`conj_a` …).
+
 **Bilder** (`img` am Wort, Abschnitt «Bilder»): nur eine **Adresse**
 (Datei `![](https://…)` als eigene Zeile im Wort, im Link hinten im
 Wort-Array), keine Datei — so geht das Bild in Link und QR-Code mit und der
