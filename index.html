@@ -15,6 +15,9 @@
   <!-- My-Designsystem: Kopie aus ~/MySuite (design/HERKUNFT.txt), hier nie ändern -->
   <link rel="stylesheet" href="design/css/my-tokens.css" />
   <link rel="stylesheet" href="design/css/my-schemen.css" />
+  <!-- In MyPath eingebettet liegt der Speicher dort (window.mySpeicher), sonst im Browser.
+       Muss vor allem anderen laden. Die MyScript-Schlüssel bleiben immer im Browser. -->
+  <script src="design/js/my-einbettung.js" data-lokal="myvoci_myscript"></script>
   <script>
     // ---------- Farbschema und Hell/Dunkel (My-Designsystem) ----------
     // Schema, Ton und Hell/Dunkel stehen als data-schema/data-ton/data-modus am
@@ -26,8 +29,8 @@
       const MODUS_KEY = 'myvoci_modus';
       const DEFAULT_LOOK = { schema: 'moonrise', ton: 7 }; // Navy
       const SCHEMES = ['fox', 'budapest', 'moonrise', 'zissou', 'isle'];
-      const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
-      const write = (key, v) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch {} };
+      const read = (key) => { try { return JSON.parse((window.mySpeicher || localStorage).getItem(key)); } catch { return null; } };
+      const write = (key, v) => { try { (window.mySpeicher || localStorage).setItem(key, JSON.stringify(v)); } catch {} };
       const html = document.documentElement;
       const dark = matchMedia('(prefers-color-scheme: dark)');
       // Grundfarbe aus my-tokens.css, auch für die Statusleiste
@@ -335,9 +338,10 @@
     // ---------- Browser-Speicher ----------
     // Der Browser darf jederzeit nein sagen (privates Fenster, voller Speicher) —
     // dann gilt der Standardwert. Alle Zugriffe laufen über diese zwei Zeilen.
+    // In MyPath eingebettet liegt der Speicher dort (design/js/my-einbettung.js).
     const readLocal = (key, fallback) => {
       try {
-        const raw = localStorage.getItem(key);
+        const raw = (window.mySpeicher || localStorage).getItem(key);
         return raw === null ? fallback : JSON.parse(raw);
       } catch { return fallback; }
     };
@@ -346,7 +350,7 @@
     // und wird als Warnstreifen angezeigt (s. StorageWarning).
     let storageBroken = false;
     const writeLocal = (key, value) => {
-      try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+      try { (window.mySpeicher || localStorage).setItem(key, JSON.stringify(value)); return true; }
       catch { storageBroken = true; return false; }
     };
 

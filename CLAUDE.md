@@ -7,6 +7,8 @@ Build-Schritt), dazu Spiele in `spiele/*.jsx`, die erst bei Bedarf laden,
 Pages ab `main`, Ordner `/`. Roadmap: PLAN.md.
 Sprache im Code, in Kommentaren und in Commits: **Deutsch**.
 
+**Eingebettet in MyPath** (seit 2026-12-07): MyPath öffnet MyVoci mit QR-Karte in einem Fenster in der Seite. Als fremde Seite hätte MyVoci darin nur einen abgetrennten Browser-Speicher, den Safari beim Neuladen verliert. Deshalb liegt der Speicher dann bei MyPath, pro Karte auf dem Server: `design/js/my-einbettung.js` (Kopie aus `~/MySuite`, `./sync.sh`, Kommentar am Dateianfang) lädt als erstes Skript und stellt in MyPath `window.mySpeicher` bereit (gleiche Aufrufe wie `localStorage`). Jeder Zugriff auf den Speicher läuft über `window.mySpeicher || localStorage` — nie direkt `localStorage`, sonst fehlt der Wert in MyPath. Die MyScript-Schlüssel (`data-lokal="myvoci_myscript"`) bleiben auch dort im Browser. Ohne MyPath ändert sich nichts.
+
 ```bash
 python3 -m http.server   # lokal testen, dann http://localhost:8000
 node tools/test-ordner.js   # Ordner-Weg headless (nach jedem sync.sh voci; braucht Playwright, PLAYWRIGHT=<Pfad>)
