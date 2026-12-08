@@ -7,13 +7,14 @@ Build-Schritt), dazu Spiele in `spiele/*.jsx`, die erst bei Bedarf laden,
 Pages ab `main`, Ordner `/`. Roadmap: PLAN.md.
 Sprache im Code, in Kommentaren und in Commits: **Deutsch**.
 
-**Eingebettet in MyPath** (seit 2026-12-07): MyPath öffnet MyVoci mit QR-Karte in einem Fenster in der Seite. Als fremde Seite hätte MyVoci darin nur einen abgetrennten Browser-Speicher, den Safari beim Neuladen verliert. Deshalb liegt der Speicher dann bei MyPath, pro Karte auf dem Server: `design/js/my-einbettung.js` (Kopie aus `~/MySuite`, `./sync.sh`, Kommentar am Dateianfang) lädt als erstes Skript und stellt in MyPath `window.mySpeicher` bereit (gleiche Aufrufe wie `localStorage`). Jeder Zugriff auf den Speicher läuft über `window.mySpeicher || localStorage` — nie direkt `localStorage`, sonst fehlt der Wert in MyPath. Die MyScript-Schlüssel (`data-lokal="myvoci_myscript"`) bleiben auch dort im Browser. Ohne MyPath ändert sich nichts.
+**Eingebettet in MyPath** (seit 2026-12-07): MyPath öffnet MyVoci mit QR-Karte in einem Fenster in der Seite. Als fremde Seite hätte MyVoci darin nur einen abgetrennten Browser-Speicher, den Safari beim Neuladen verliert. Deshalb liegt der Speicher dann bei MyPath, pro Karte auf dem Server: `design/js/my-einbettung.js` (Kopie aus `~/MySuite`, `./sync.sh`, Kommentar am Dateianfang) lädt als erstes Skript und stellt in MyPath `window.mySpeicher` bereit (gleiche Aufrufe wie `localStorage`). Jeder Zugriff auf den Speicher läuft über `window.mySpeicher || localStorage` — nie direkt `localStorage`, sonst fehlt der Wert in MyPath. Die MyScript-Schlüssel (`data-lokal="myvoci_myscript"`) bleiben auch dort im Browser. Ohne MyPath ändert sich nichts. Schliesst das Kind das Fenster, hält MyPath die Seite im Hintergrund und meldet `pause`, beim Zeigen `weiter` (Abschnitt «Pause aus MyPath»); ist die Seite ganz weg, hilft «Runde fortsetzen» (eigener Abschnitt unten).
 
 **Schrift** (seit 2026-12-08): CMU Bright aus `design/fonts/` über `--schrift` (Kopie aus MySuite). Es gibt nur Roman und SemiBold: Gewichte bis 650 (auch `font-semibold`) zeigen Roman, erst ab 651 SemiBold.
 
 ```bash
 python3 -m http.server   # lokal testen, dann http://localhost:8000
 node tools/test-ordner.js   # Ordner-Weg headless (nach jedem sync.sh voci; braucht Playwright, PLAYWRIGHT=<Pfad>)
+node tools/test-runde.js    # «Runde fortsetzen» und Pause aus MyPath headless (nach Änderungen an den Runden)
 ```
 Datei direkt im Browser öffnen geht nicht (Clipboard, `fetch`).
 
@@ -594,6 +595,72 @@ auseinander.
 Alle Modi ausser Zuordnen teilen sich `Practice`. **Was ein Modus zeigt und
 verlangt, steckt in `task`** (ein `useMemo`) — dort ansetzen, nicht in `body`
 verzweigen, wenn es um Inhalte geht.
+
+## Runde fortsetzen (`myvoci_runde`, seit 2026-12-08)
+
+Eine unterbrochene Runde (neu geladen, Fenster in MyPath geschlossen, «Beenden»)
+lässt sich genau dort fortsetzen. Code im Abschnitt «Runde fortsetzen» vor «Üben»,
+Test `tools/test-runde.js`.
+
+- **Speicher:** ein Wert unter `myvoci_runde` über `readLocal`/`writeLocal`, also
+  in MyPath auf dem Server (Schlüssel dort nur `/^[a-z0-9_]+$/`, höchstens 40
+  Zeichen, mit `myvoci_` vorn — nie umbenennen). Eine Runde aufs Mal, die neuere
+  ersetzt die alte. Weg kommt sie mit `dropLocal` (`removeItem`), nicht als `null`.
+- **Wert:** `{ v: 1, at, set, print, opts, words, secs, … }` — `at` Zeit des
+  letzten Schreibens, `set` der `setKey` (id bzw. `demo:<id>`), `print` der
+  Fingerabdruck (`roundPrint`: Anzahl und FNV-Hash über Sprachen und Wörter),
+  `opts` die Einstellungen der Runde, `words` ihre Auswahl, `secs` die Zeit bisher.
+  Wörter stehen überall als Nummern (Stelle in `set.words`, bei Wortformen in
+  `formSet(set).words`). Dazu je Rundenart (`roundKind`, `ROUND_CODEC`):
+  `Practice` `q` (`[Wort, 1 = ba, 1 = Wiederholung]`), `pos` (erste offene Stelle),
+  `log` (1/0 pro erstem Versuch; in der Prüfung `[ok, Eingabe, Lösung]`, dazu
+  `leaves`/`watched`) · `MatchRound` `groups`, `g`, `right`, `matched`, `errored`,
+  `log` (`[Wort, ok]`) · `TableRound` `tabs` (Reihenfolge der `src`), `g`, `log`.
+  400 Wörter samt Wiederholungen sind knapp 10 kB; über `ROUND_MAX` wird nichts
+  gemerkt. Getippte Antworten gehen nur in der Prüfung mit (die Tabelle am Ende
+  braucht sie).
+- **Geschrieben wird nur, wenn sich der Stand ändert:** beim Start und nach jeder
+  Antwort (Zuordnen: jedes Paar und jeder Fehlgriff, Tabelle: jedes «Prüfen»), nie
+  pro Tastendruck oder Sekunde — eingebettet geht jedes Schreiben an den Server.
+  Die Runde bekommt dafür `keep(state)` vom Trainer (`packRound` → `saveRound`).
+- **Gemerkt ist immer schon die nächste Stelle.** Wer unterbricht, solange die
+  Rückmeldung steht, bekäme das gewertete Wort sonst nochmals, und der Lernstand
+  (pro Antwort schon gespeichert) zählte doppelt. Das Wort, das gerade gefragt war,
+  kommt von vorn. Zuordnen mischt und merkt die nächste Gruppe darum schon beim
+  letzten Paar, nicht erst nach der halben Sekunde.
+- **Gelesen** wird beim Wechsel auf die Set-Seite (`saved` im Trainer,
+  `unpackRound`). Überlesen, nie gelöscht: unbekannte Fassung, älter als 14 Tage,
+  anderes Set, anderer Fingerabdruck, Inhalt passt nicht zusammen. Die Runde eines
+  anderen Sets bleibt liegen, bis eine neue beginnt.
+- **Set-Seite:** Karte «Angefangene Runde» zuoberst mit Modus und Stelle («Schreiben
+  · Frage 7 von 20»), «Runde fortsetzen» als Hauptknopf, daneben «Neue Runde» (startet
+  mit der Wahl darunter, wie der Startknopf unten, der so lange sekundär ist). Nie von
+  selbst: auch `go=1` zeigt zuerst das Angebot (`autoStart` in `SetPage`). Angeboten
+  nur, wenn der Modus auf diesem Gerät geht (`modeOff` mit den Einstellungen der
+  Runde: Stimme, Mikrofon, MyScript-Schlüssel — sie kann von einem anderen Gerät
+  stammen).
+- **Ende:** mit dem Ergebnis (`endRound` im Trainer) ist sie weg. War alles
+  beantwortet und nur das Ergebnis fehlte, führt «fortsetzen» direkt dorthin.
+- **Prüfung:** fortsetzbar, der Unterbruch zählt als einmal «Bildschirm verlassen».
+- **Nicht fortsetzbar: Verteidigen** (Echtzeit). `startRound` räumt dort die
+  gemerkte Runde weg, sonst stünde sie nach dem Spiel wieder als «angefangen» da.
+- Ein neuer Modus mit eigener Komponente braucht einen Eintrag in `ROUND_CODEC`
+  (oder `roundKind` → `null` und damit kein Fortsetzen). Ändert sich der Wert:
+  `ROUND_V` anheben, alte Runden werden dann überlesen.
+
+## Pause aus MyPath (`paused`, `onPause`, seit 2026-12-08)
+
+MyPath schickt `{ mypath: 1, art: 'pause' }`, solange das Fenster der App versteckt
+ist, und `'weiter'` beim Zeigen. Gehört wird nur eingebettet (`window.mySpeicher`)
+und nur vom Fenster darüber (`e.source === window.parent`). Dann ruht: die Zeit der
+Runde (`useClock`, auch in Verteidigen), der Wecker der Blitzrunde (läuft mit der
+Restzeit weiter, der Balken über `animation-play-state`), Verteidigen (`g.away`),
+Vorlesen (abgebrochen, in der Pause stumm, kein Nachholen) und das Mikrofon
+(`stopRec`, danach «nichts verstanden»). Nicht angefasst: eine laufende
+MyScript-Anfrage (ein einzelner Abruf, keine Sitzung), die kurzen Übergänge in
+Zuordnen und Verteidigen (unter 2.5 s), Toasts, der QR-Scanner (MyPath gibt dem
+Rahmen keine Kamera). `GAME_API` ist dafür 2: das Spiel braucht `paused` und
+`useClock`.
 
 ## Stolpersteine (teuer erkauft)
 

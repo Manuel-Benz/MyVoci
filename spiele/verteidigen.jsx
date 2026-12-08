@@ -659,7 +659,7 @@ const DefenseRound = ({ set, opts, words, prog, onDone, onBack, onResult }) => {
   const [, redraw] = React.useReducer((x) => x + 1, 0);
   const [ask, dialogNode] = useAsk();
   const inputRef = useRef(null), hudRef = useRef(null), barRef = useRef(null);
-  const [startedAt] = useState(Date.now);
+  const seconds = useClock(); // ohne die Pausen aus MyPath
   // Zeitgeber müssen beim Verlassen weg (wie in MatchRound): sonst legte sich
   // die Auswertung über die Set-Seite oder über eine neu gestartete Runde
   const timers = useRef([]);
@@ -802,7 +802,7 @@ const DefenseRound = ({ set, opts, words, prog, onDone, onBack, onResult }) => {
     // `retry`: alle Wörter, die irgendwann schiefgingen — auch nach einer
     // ersten richtigen Antwort
     later(() => onDone({
-      log: g.log, seconds: Math.round((Date.now() - startedAt) / 1000),
+      log: g.log, seconds: seconds(),
       game: { text: g.text, stars: g.stars, of: DF_STARS }, retry: [...g.errors.values()],
     }), 2200);
   };
@@ -843,7 +843,9 @@ const DefenseRound = ({ set, opts, words, prog, onDone, onBack, onResult }) => {
     // darüber (Rückfrage, Einstellungen, Anleitung), ist die Tastatur zu
     // oder ein anderes Fenster vorn, steht alles still — sonst liefen die
     // Gegner weiter, während niemand tippen kann
-    g.away = !(document.hasFocus() && document.activeElement === inputRef.current);
+    // Auch solange MyPath das Fenster im Hintergrund hält (`paused`): der
+    // Fokus bleibt dort je nach Browser im Feld stehen.
+    g.away = paused || !(document.hasFocus() && document.activeElement === inputRef.current);
     if (g.away) { act.hud(); return; }
     g.time += dt;
     if (g.fx.some((f) => f.until <= g.time)) g.fx = g.fx.filter((f) => f.until > g.time);
@@ -1199,5 +1201,5 @@ const DefenseRound = ({ set, opts, words, prog, onDone, onBack, onResult }) => {
   );
 };
 
-DefenseRound.api = 1; // = GAME_API in index.html
+DefenseRound.api = 2; // = GAME_API in index.html
 GAMES.defense = DefenseRound;

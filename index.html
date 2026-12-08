@@ -353,6 +353,35 @@
       try { (window.mySpeicher || localStorage).setItem(key, JSON.stringify(value)); return true; }
       catch { storageBroken = true; return false; }
     };
+    // Einen Wert ganz wegnehmen (die gemerkte Runde): eingebettet löscht das
+    // auch den Eintrag bei MyPath, ein gespeichertes `null` bliebe dort liegen.
+    const dropLocal = (key) => { try { (window.mySpeicher || localStorage).removeItem(key); } catch {} };
+
+    // ---------- Pause aus MyPath ----------
+    // MyPath behält das Fenster der App im Hintergrund, wenn das Kind es
+    // schliesst, und zeigt dieselbe Seite wieder, sobald derselbe Link
+    // geöffnet wird. Dazwischen sagt es `pause`, beim Zeigen `weiter`: so
+    // lange ruht, was an einer Uhr hängt oder tönt (Zeit der Runde,
+    // Blitzrunde, Verteidigen, Vorlesen, Mikrofon — wer zuhört, trägt sich
+    // mit `onPause` ein). Nur eingebettet und nur vom Fenster darüber, sonst
+    // könnte jede fremde Seite eine Übung anhalten.
+    let paused = false;
+    const pauseSubs = new Set();
+    const onPause = (fn) => { pauseSubs.add(fn); return () => { pauseSubs.delete(fn); }; };
+    if (window.mySpeicher) {
+      window.addEventListener('message', (e) => {
+        if (e.source !== window.parent || !e.data || e.data.mypath !== 1) return;
+        const next = e.data.art === 'pause' ? true : e.data.art === 'weiter' ? false : null;
+        if (next === null || next === paused) return;
+        paused = next;
+        [...pauseSubs].forEach((fn) => fn(paused));
+      });
+    }
+    const usePaused = () => {
+      const [is, setIs] = useState(paused);
+      useEffect(() => { setIs(paused); return onPause(setIs); }, []);
+      return is;
+    };
 
     // ---------- Sprache der Oberfläche (wie in MyMemory) ----------
     const LANGS = [{ id: 'de', name: 'Deutsch' }, { id: 'en', name: 'English' }];
@@ -725,6 +754,16 @@
         copyWrong: 'Nach einem Fehler die Lösung einmal abtippen',
         start: 'Üben starten',
         nothingSelected: 'Keine Wörter in dieser Auswahl.',
+        // Angefangene Runde (Set-Seite)
+        resumeTitle: 'Angefangene Runde',
+        resumeGo: 'Runde fortsetzen',
+        resumeNew: 'Neue Runde',
+        resumeNewHint: 'Eine neue Runde ersetzt die angefangene.',
+        resumeAt: (i, n) => `Frage ${i} von ${n}`,
+        resumeRetry: (n) => `Fehler wiederholen: noch ${n}`,
+        resumePairs: (k, n) => `${k} von ${n} Paaren zugeordnet`,
+        resumeTable: (i, n) => `${i} von ${n}`, // dahinter steht schon «Tabelle» (der Modus)
+        resumeEnd: 'alles beantwortet',
         progress: 'Lernstand',
         boxLabel: (n) => ['neu', 'nicht gewusst', 'unsicher', 'kommt langsam', 'fast sicher', 'sitzt'][n],
         sitCount: (k, n) => `${k} von ${n} ${k === 1 ? 'sitzt' : 'sitzen'}`,
@@ -1171,6 +1210,16 @@
         copyWrong: 'After a mistake, type the answer once',
         start: 'Start practising',
         nothingSelected: 'No words in this selection.',
+        // Unfinished round (set page)
+        resumeTitle: 'Unfinished round',
+        resumeGo: 'Continue round',
+        resumeNew: 'New round',
+        resumeNewHint: 'A new round replaces the unfinished one.',
+        resumeAt: (i, n) => `Question ${i} of ${n}`,
+        resumeRetry: (n) => `Repeating mistakes: ${n} left`,
+        resumePairs: (k, n) => `${k} of ${n} pairs matched`,
+        resumeTable: (i, n) => `${i} of ${n}`,
+        resumeEnd: 'everything answered',
         progress: 'Progress',
         boxLabel: (n) => ['new', 'not known', 'unsure', 'getting there', 'almost sure', 'mastered'][n],
         sitCount: (k, n) => `${k} of ${n} mastered`,
@@ -2681,7 +2730,7 @@
     // ---------- Vorlesen ----------
     const canSpeak = (lang) => !!(window.speechSynthesis && TTS_LOCALE[lang]);
     const speak = (text, lang) => {
-      if (!canSpeak(lang)) return;
+      if (!canSpeak(lang) || paused) return; // im Hintergrund (MyPath) tönt nichts
       try {
         window.speechSynthesis.cancel();
         // Pro Listenpunkt die erste Alternative, ohne die Zeichen «1.» / «-»
@@ -2692,12 +2741,17 @@
         window.speechSynthesis.speak(u);
       } catch {}
     };
+    onPause((is) => { if (is) { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch {} } });
 
     // ---------- Spracherkennung (Modus Sprechen) ----------
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     const canRecognize = (lang) => !!(SpeechRec && TTS_LOCALE[lang]);
     // Hört einmal zu und liefert die Alternativen (beste zuerst) — oder wirft
     // 'denied' / 'nothing'. Einmalig, kein Dauerlauschen.
+    // `stopRec` bricht ab, was gerade zuhört: in der Pause aus MyPath bleibt
+    // kein Mikrofon offen (danach steht «nichts verstanden», nochmals tippen).
+    let stopRec = null;
+    onPause((is) => { if (is && stopRec) stopRec(); });
     const recognizeOnce = (lang) => new Promise((resolve, reject) => {
       const rec = new SpeechRec();
       rec.lang = TTS_LOCALE[lang];
@@ -2707,7 +2761,8 @@
       // Ein offener Mikrofon-Dialog oder ein hängender Dienst melden nichts —
       // nach zehn Sekunden brechen wir selber ab, sonst bliebe der Knopf grau.
       const timer = setTimeout(() => { try { rec.abort(); } catch {} }, 10000);
-      const finish = (fn) => { if (done) return; done = true; clearTimeout(timer); fn(); };
+      const finish = (fn) => { if (done) return; done = true; stopRec = null; clearTimeout(timer); fn(); };
+      stopRec = () => { try { rec.abort(); } catch {} };
       rec.onresult = (e) => finish(() => resolve([...e.results[0]].map((r) => r.transcript)));
       rec.onerror = (e) => finish(() => reject(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'denied' : 'nothing'));
       rec.onend = () => finish(() => reject('nothing'));
@@ -4220,6 +4275,8 @@
     // Modi, die der Rechner selber werten kann — Voraussetzung für Blitzrunde
     // und Prüfung (beides braucht ein Urteil ohne Zutun des Übenden).
     const AUTO_MODES = ['write', 'gap', 'listen', 'choice', 'scramble', 'parse'];
+    // Prüfung heisst: gewählt und der Modus kann selber werten (Runde, Ergebnis, gemerkte Runde)
+    const isExam = (opts) => !!opts.exam && AUTO_MODES.includes(opts.mode);
     const TIMER_STEPS = [0, 5, 10, 20];
     const TYPED_MODES = ['write', 'gap', 'listen']; // Eingabefeld + Toleranz + Abschreiben
     // Wer nach Toleranz gewertet wird, muss sie auch einstellen können: die
@@ -4287,7 +4344,7 @@
         })}
       </ol>
     ));
-    const SetPage = ({ set, prog, preset, go, onStart, onReset, onBack }) => {
+    const SetPage = ({ set, prog, preset, go, saved, onStart, onResume, onReset, onBack }) => {
       // Ein geteilter Link bringt seine Einstellungen mit (preset) — die gelten
       // für diesen Besuch, gemerkt wird erst, was hier umgestellt wird.
       // `wanted` ist die Wahl, `opts` (unten) das, was bei diesem Set geht
@@ -4336,17 +4393,19 @@
       // Eine Stelle entscheidet, ob ein Modus geht, und warum nicht (der
       // I18N-Schlüssel des Grundes, sonst null) — sonst können ausgegrauter
       // Knopf, angezeigter Grund und Rückfall auseinanderlaufen.
-      const modeOff = (m) => {
+      // `at` ist, wofür gefragt wird: die Wahl hier — oder die Einstellungen
+      // der angefangenen Runde (s. `resume`).
+      const modeOff = (m, at = { forms, pool, dir, gapN }) => {
         if (!MODES.includes(m)) return 'modeUnknown';
-        if (FORM_MODES.includes(m) && !forms) return 'modeFormsOnly';
-        if (m === 'gap' && !gapN) return 'modeGapOff';
+        if (FORM_MODES.includes(m) && !at.forms) return 'modeFormsOnly';
+        if (m === 'gap' && !at.gapN) return 'modeGapOff';
         // Hören, Sprechen und die Erkennung hängen an den Sprachen des Sets —
         // fehlen die, liegt es am Set, nicht am Browser. Die Sprache vor den
         // Schlüsseln: sonst richtete jemand MyScript ein und erführe erst
         // danach, dass es Latein gar nicht kann.
         const langDep = { listen: canListen, speak: canSpeakMode, ink: canInk }[m];
-        if (langDep && !langDep(pool, dir)) {
-          if (!listenLangs(pool, dir).length) return 'modeNoLangs';
+        if (langDep && !langDep(at.pool, at.dir)) {
+          if (!listenLangs(at.pool, at.dir).length) return 'modeNoLangs';
           // «kein Vorlesen hier» nur ohne Vorlesen im Browser, sonst liegt es
           // an der Sprache (Latein: keine Stimme, keine Erkennung)
           return { listen: window.speechSynthesis ? 'modeLangOff' : 'modeListenOff', speak: SpeechRec ? 'modeLangOff' : 'modeSpeakOff', ink: 'inkOffLang' }[m];
@@ -4372,7 +4431,15 @@
       // nicht (nichts gewählt), bleibt die Seite stehen — dann mit Rand. Der
       // erste Wert zählt: `go` bleibt wahr, solange der Trainer nicht neu
       // zeichnet, und ein Tipp auf «Alle» nähme sonst den Rand weg.
-      const [autoStart] = useState(() => go && (mode === wanted.mode || !!MODE_FALLBACK[wanted.mode]) && chosen.length > 0);
+      // Eine angefangene Runde geht vor: der Link soll sie nicht still
+      // überschreiben, also steht zuerst das Angebot da.
+      // Angeboten wird sie nur, wenn ihr Modus auf diesem Gerät geht (Stimme,
+      // Mikrofon, Schlüssel für die Erkennung — die Runde kann von einem
+      // anderen Gerät stammen). Ihre Wörter hat sie schon, darum `gapN: 1`.
+      const resume = saved && !modeOff(saved.opts.mode, {
+        forms: !!saved.opts.forms, pool: saved.opts.forms ? formSet(set) : set, dir: fixedDir(saved.opts) ? 'ab' : saved.opts.dir, gapN: 1,
+      }) ? saved : null;
+      const [autoStart] = useState(() => go && !resume && (mode === wanted.mode || !!MODE_FALLBACK[wanted.mode]) && chosen.length > 0);
       useEffect(() => { if (autoStart) onStart(opts, chosen); }, []);
       useRand(!autoStart);
       // Ein Spiel schon holen, während die Einstellungen gewählt werden:
@@ -4391,6 +4458,26 @@
               {settingsButton}
             </div>
             <StorageWarning />
+
+            {/* Zuoberst, nicht beim Startknopf unten: wer nach einem
+                versehentlich geschlossenen Fenster zurückkommt, soll die
+                Runde sehen, ohne zu suchen. «Neue Runde» startet mit der
+                Wahl darunter, wie der Knopf unten. */}
+            {resume && (
+              <div className={`${CARD} p-5 sm:p-6 mb-6`}>
+                <h2 className="text-lg font-semibold text-text mb-1">{t('resumeTitle')}</h2>
+                <p className="text-sm text-text-2 mb-4">
+                  {[t(MODE_LABEL[MODE_GROUP[resume.opts.mode] || resume.opts.mode]), isExam(resume.opts) && t('exam'), t(...resume.spot)].filter(Boolean).join(' · ')}
+                </p>
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <button onClick={onResume} className={`flex-1 ${BTN_PRIMARY} px-4 py-3`}>{t('resumeGo')}</button>
+                  <button onClick={() => onStart(opts, chosen)} disabled={!chosen.length} className={`flex-1 ${BTN_SECONDARY} px-4 py-3`}>
+                    {t('resumeNew')} · {t(forms ? 'nForms' : 'nWords', chosen.length)}
+                  </button>
+                </div>
+                <p className={NOTE}>{t('resumeNewHint')}</p>
+              </div>
+            )}
 
             <div className={`${CARD} p-5 sm:p-6 mb-6`}>
               {/* Vor dem Wie das Was. Die Modi darunter laufen mit
@@ -4520,7 +4607,7 @@
                 </OptRow>
               </div>
               <button onClick={() => onStart(opts, chosen)} disabled={!chosen.length}
-                className={`w-full mt-6 px-6 py-3 text-lg ${BTN_PRIMARY}`}>
+                className={`w-full mt-6 px-6 py-3 text-lg ${resume ? BTN_SECONDARY : BTN_PRIMARY}`}>
                 {t('start')} · {t(forms ? 'nForms' : 'nWords', chosen.length)}
               </button>
               {!chosen.length && <p className="text-sm text-rot mt-2">{t('nothingSelected')}</p>}
@@ -4568,6 +4655,152 @@
       );
     };
 
+    // ---------- Runde fortsetzen ----------
+    // Eine angefangene Runde übersteht Neuladen und Schliessen: in MyPath ist
+    // mit dem Fenster auch die Seite weg, und die Runde war bisher verloren.
+    // Gemerkt wird unter `myvoci_runde` (MyPath nimmt nur Schlüssel dieser
+    // Form) der Stand der einen, letzten Runde. Geschrieben wird nur, wenn er
+    // sich ändert (Start, jede Antwort), nie pro Tastendruck oder Sekunde:
+    // eingebettet geht jedes Schreiben an den Server. Wörter stehen als
+    // Nummern drin (Stelle im Set, bei Wortformen in `formSet`), nie als Text;
+    // ob sie noch stimmen, sagt der Fingerabdruck des Sets. Der Lernstand
+    // steht nicht drin: der ist pro Antwort schon gespeichert.
+    const ROUND_KEY = 'myvoci_runde';
+    const ROUND_V = 1; // Fassung des Werts; eine unbekannte wird überlesen
+    const ROUND_DAYS = 14; // älter: nicht mehr anbieten
+    const ROUND_MAX = 40000; // Zeichen: darüber lieber keine Runde merken, als den Speicher bei MyPath zu füllen
+    const ROUND_TEXT = 120; // Prüfung: so viel von Eingabe und Lösung geht mit
+    // Welche Runde ein Modus ist (wie `Round` im Trainer). Ein Spiel läuft in
+    // Echtzeit und lässt sich nicht fortsetzen: `null`.
+    const roundKind = (mode) => (GAME_FILE[mode] ? null : mode === 'match' || mode === 'table' ? mode : 'practice');
+    // Fingerabdruck: Sprachen und Wörter, wie sie gespeichert sind (`cleanWord`
+    // hält die Schlüssel in fester Reihenfolge). FNV-1a, 32 Bit — es geht um
+    // «noch dasselbe Set?», nicht um Sicherheit. Gemerkt pro Set-Objekt, sonst
+    // liefe bei jeder Antwort das ganze Set durch.
+    const hashText = (text) => {
+      let h = 0x811c9dc5;
+      for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+      return (h >>> 0).toString(36);
+    };
+    const printCache = new WeakMap();
+    const roundPrint = (set) => {
+      if (!printCache.has(set)) printCache.set(set, `${set.words.length}.${hashText(JSON.stringify([set.langs || 0, set.words]))}`);
+      return printCache.get(set);
+    };
+    const clipText = (x) => String(x || '').slice(0, ROUND_TEXT);
+    const roundFail = () => { throw new Error('runde'); };
+    // Zuordnen und Tabelle: wer wann gewertet wurde, [Wort, richtig]
+    const packLog = (log, ix) => log.map((e) => [ix(e.item.word), e.ok ? 1 : 0]);
+    const unpackLog = (log, at) => log.map(([i, ok]) => ({ item: { word: at(i), dir: 'ab' }, ok: !!ok }));
+    // Je Rundenart: `pack` macht aus dem Stand der Runde Nummern (`ix`: Wort
+    // → Nummer), `unpack` daraus wieder den Stand (`at`: Nummer → Wort; wirft,
+    // wenn etwas nicht zusammenpasst), `done` sagt, ob nur noch das Ergebnis
+    // fehlt, `spot`, wo die Runde steht (I18N-Schlüssel samt Zahlen).
+    const ROUND_CODEC = {
+      // Warteschlange: [Wort, Richtung (1 = ba), Wiederholung]. `pos` ist die
+      // erste offene Stelle. Protokoll: 1/0 pro erstem Versuch, in der
+      // Reihenfolge der Warteschlange (Wiederholungen hängen hinten). Nur die
+      // Prüfung zeigt am Ende Eingabe und Lösung — nur dort gehen sie mit,
+      // samt «Bildschirm verlassen».
+      practice: {
+        pack: (s, ix, exam) => ({
+          q: s.queue.map((it) => [ix(it.word), it.dir === 'ba' ? 1 : 0, ...(it.retry ? [1] : [])]),
+          pos: s.pos,
+          log: s.log.map((e) => (exam ? [e.ok ? 1 : 0, clipText(e.input), clipText(e.solution)] : e.ok ? 1 : 0)),
+          ...(exam ? { leaves: s.leaves, watched: s.watched ? 1 : 0 } : {}),
+        }),
+        unpack: (d, at) => {
+          const queue = d.q.map(([i, dir, retry]) => ({ word: at(i), dir: dir ? 'ba' : 'ab', retry: !!retry }));
+          const log = d.log.map((e, k) => (Array.isArray(e)
+            ? { item: queue[k], ok: !!e[0], input: e[1] || null, solution: e[2] || solutionOf(queue[k]) }
+            : { item: queue[k], ok: !!e }));
+          // Gewertet ist genau jeder erste Versuch vor `pos`
+          const firsts = queue.slice(0, d.pos).filter((it) => !it.retry).length;
+          if (!Number.isInteger(d.pos) || d.pos < 0 || d.pos > queue.length || log.length !== firsts || log.some((e) => e.item.retry)) roundFail();
+          return { queue, pos: d.pos, log, leaves: d.leaves > 0 ? d.leaves : 0, watched: !!d.watched };
+        },
+        done: (s) => s.pos >= s.queue.length,
+        spot: (s, total) => (s.pos < total ? ['resumeAt', s.pos + 1, total] : ['resumeRetry', s.queue.length - s.pos]),
+      },
+      // Gruppen, die laufende Gruppe `g` samt rechter Spalte, was darin schon
+      // steht und wo schon danebengegriffen wurde (das entscheidet, ob ein
+      // Paar noch als gewusst zählt)
+      match: {
+        pack: (s, ix) => ({
+          groups: s.groups.map((gr) => gr.map(ix)), g: s.g, right: s.right.map(ix),
+          matched: s.matched.map(ix), errored: s.errored.map(ix), log: packLog(s.log, ix),
+        }),
+        unpack: (d, at) => {
+          const s = {
+            groups: d.groups.map((gr) => gr.map(at)), g: d.g, right: d.right.map(at),
+            matched: d.matched.map(at), errored: d.errored.map(at), log: unpackLog(d.log, at),
+          };
+          const group = s.groups[s.g] || [];
+          if (!Number.isInteger(s.g) || s.g < 0 || s.g > s.groups.length || s.groups.some((gr) => !gr.length)
+            || s.right.length !== group.length || group.some((w) => !s.right.includes(w)) || s.matched.some((w) => !group.includes(w))) roundFail();
+          return s;
+        },
+        done: (s) => s.g >= s.groups.length,
+        spot: (s, total) => ['resumePairs', s.log.length, total],
+      },
+      // Reihenfolge der Tabellen (`src` = Wort im Set) und die laufende Tabelle
+      table: {
+        pack: (s, ix) => ({ tabs: s.tabs, g: s.g, log: packLog(s.log, ix) }),
+        unpack: (d, at, words) => {
+          const srcs = new Set(words.map((w) => w.src));
+          if (new Set(d.tabs).size !== srcs.size || d.tabs.length !== srcs.size || d.tabs.some((x) => !srcs.has(x))
+            || !Number.isInteger(d.g) || d.g < 0 || d.g > d.tabs.length) roundFail();
+          return { tabs: d.tabs, g: d.g, log: unpackLog(d.log, at) };
+        },
+        done: (s) => s.g >= s.tabs.length,
+        spot: (s) => ['resumeTable', s.g + 1, s.tabs.length],
+      },
+    };
+    // Stand einer Runde → Wert für den Speicher. `state` kommt aus der Runde
+    // (`keep`), `words` ist ihre Auswahl. `null`, wenn ein Wort nicht (mehr)
+    // im Set steht — etwa weil der Ordner das Set unter der Runde ersetzt hat.
+    const packRound = (setKey, set, opts, words, state, now = Date.now()) => {
+      const pool = opts.forms ? formSet(set) : set;
+      const index = new Map(pool.words.map((w, i) => [w, i]));
+      const ix = (w) => (index.has(w) ? index.get(w) : roundFail());
+      try {
+        return {
+          v: ROUND_V, at: now, set: setKey, print: roundPrint(set), opts, words: words.map(ix), secs: state.secs,
+          ...ROUND_CODEC[roundKind(opts.mode)].pack(state, ix, isExam(opts)),
+        };
+      } catch { return null; }
+    };
+    // Wert aus dem Speicher → Runde für dieses Set, oder `null`: keine da,
+    // unbekannte Fassung (eine neuere App auf einem anderen Gerät), zu alt,
+    // anderes Set, andere Wörter, oder der Inhalt passt nicht zusammen.
+    // Gelöscht wird dabei nichts: die Runde eines anderen Sets bleibt, bis
+    // eine neue beginnt.
+    const unpackRound = (raw, setKey, set, now = Date.now()) => {
+      try {
+        if (!raw || raw.v !== ROUND_V || raw.set !== setKey || raw.print !== roundPrint(set)) return null;
+        if (!(now - raw.at < ROUND_DAYS * 864e5)) return null;
+        const opts = normOpts({ ...DEFAULT_OPTS, ...raw.opts });
+        const kind = MODES.includes(opts.mode) ? roundKind(opts.mode) : null;
+        if (!kind || (FORM_MODES.includes(opts.mode) && !opts.forms)) return null;
+        const pool = opts.forms ? formSet(set) : set;
+        const at = (i) => (Number.isInteger(i) && pool.words[i]) || roundFail();
+        const words = raw.words.map(at);
+        if (!words.length || (opts.mode === 'gap' && !words.every(gapFor))) return null;
+        const codec = ROUND_CODEC[kind];
+        const state = { ...codec.unpack(raw, at, words), secs: raw.secs > 0 ? Math.round(raw.secs) : 0 };
+        const done = codec.done(state);
+        return { opts, words, state, done, spot: done ? ['resumeEnd'] : codec.spot(state, words.length) };
+      } catch { return null; }
+    };
+    const loadRound = (setKey, set) => unpackRound(readLocal(ROUND_KEY, null), setKey, set);
+    const dropRound = () => dropLocal(ROUND_KEY);
+    // Zu gross oder nicht zu packen: dann auch die alte Runde weg — sie
+    // stünde sonst als «angefangen» da, obwohl längst eine andere läuft.
+    const saveRound = (round) => {
+      if (round && JSON.stringify(round).length <= ROUND_MAX) writeLocal(ROUND_KEY, round);
+      else dropRound();
+    };
+
     // ---------- Üben ----------
     // Eine Runde ist eine Warteschlange aus {word, dir}. Falsch beantwortete
     // Wörter kommen einmal hinten wieder dran (retry) — der Lernstand zählt nur
@@ -4612,6 +4845,20 @@
       let out = shuffleArray(letters);
       for (let i = 0; i < 5 && out.join('') === letters.join(''); i++) out = shuffleArray(letters);
       return out;
+    };
+
+    // Die Zeit einer Runde: ohne die Pausen aus MyPath, und eine fortgesetzte
+    // Runde zählt weiter, wo sie stand (`before`, Sekunden). Zurück kommt eine
+    // Funktion: gelesen wird beim Merken und am Ende, nicht in jedem Bild.
+    const useClock = (before = 0) => {
+      const clock = useRef(null);
+      if (!clock.current) clock.current = { ran: before * 1000, since: paused ? null : Date.now() };
+      useEffect(() => onPause((is) => {
+        const c = clock.current;
+        if (is && c.since !== null) { c.ran += Date.now() - c.since; c.since = null; }
+        else if (!is && c.since === null) c.since = Date.now();
+      }), []);
+      return () => { const c = clock.current; return Math.round((c.ran + (c.since === null ? 0 : Date.now() - c.since)) / 1000); };
     };
 
     // «Breit» nimmt die ganze Fensterbreite und eine höhere Schreibfläche
@@ -4867,9 +5114,11 @@
       <ul className="mt-3 text-text space-y-1">{word.s.map((s, i) => <li key={i}>{markWord(s, solution)}</li>)}</ul>
     );
 
-    const Practice = ({ set, opts, words, onDone, onBack, onResult }) => {
-      const [queue, setQueue] = useState(() => buildQueue(words, opts));
-      const [pos, setPos] = useState(0);
+    // `resume` ist der Stand einer gemerkten Runde (s. «Runde fortsetzen»),
+    // `keep` merkt den Stand dieser Runde.
+    const Practice = ({ set, opts, words, resume, keep, onDone, onBack, onResult }) => {
+      const [queue, setQueue] = useState(() => (resume ? resume.queue : buildQueue(words, opts)));
+      const [pos, setPos] = useState(resume ? resume.pos : 0);
       const [phase, setPhase] = useState('ask'); // ask | feedback | copy | back (Karten)
       const [input, setInput] = useState('');
       const [copyInput, setCopyInput] = useState('');
@@ -4882,7 +5131,7 @@
       const timed = opts.timer > 0 && AUTO_MODES.includes(opts.mode);
       const latest = useRef({}); // aktueller Stand für den Wecker der Blitzrunde
       const [built, setBuilt] = useState([]); // Buchstabensalat: Indizes der gesetzten Kacheln
-      const [log, setLog] = useState([]); // { item, ok, input, solution } nur erste Versuche
+      const [log, setLog] = useState(resume ? resume.log : []); // { item, ok, input, solution } nur erste Versuche
       const [sketchKey, setSketchKey] = useState(0); // Handschrift: Fläche leeren
       const [padTool, setPadTool] = useState('write'); // Handschrift: Stift oder Radierer ('write' | 'erase')
       const clearPad = () => { setSketchKey((k) => k + 1); setPadTool('write'); setInkNote(''); };
@@ -4895,10 +5144,12 @@
       const inkAsking = useRef(false); // dasselbe fürs Sperren — ein Zustand käme zu spät
       const padRef = useRef(null);
       const scored = useRef(-1); // welche Stelle der Warteschlange schon verbucht ist
-      const leaves = useRef(0); // Prüfung: wie oft Vollbild/App verlassen
-      const watched = useRef(false); // war das Vollbild je aktiv? Sonst überwacht niemand
-      const [startedAt] = useState(Date.now);
-      const exam = !!opts.exam && AUTO_MODES.includes(opts.mode);
+      // Fortgesetzt: die Unterbrechung selbst war ein Verlassen
+      const leaves = useRef(resume ? resume.leaves + 1 : 0); // Prüfung: wie oft Vollbild/App verlassen
+      const watched = useRef(!!resume && resume.watched); // war das Vollbild je aktiv? Sonst überwacht niemand
+      const seconds = useClock(resume ? resume.secs : 0);
+      const halted = usePaused(); // MyPath hat das Fenster versteckt: der Wecker der Blitzrunde ruht
+      const exam = isExam(opts);
       const [ask, dialogNode] = useAsk();
       const inputRef = useRef(null);
 
@@ -4967,6 +5218,20 @@
         if (n && n.word.img) preloadImg(n.word.img);
       }, [pos]);
 
+      // Runde merken (s. «Runde fortsetzen»): beim Start und nach jeder
+      // Antwort, und zwar schon mit der nächsten Stelle. Wer unterbricht,
+      // solange die Rückmeldung steht, bekommt das gewertete Wort so nicht
+      // nochmals — der Lernstand zählte es sonst doppelt. Das Wort, das
+      // gerade gefragt war, kommt dagegen von vorn. `kept`: jede Stelle nur
+      // einmal, `finish` kann für dieselbe mehrfach laufen (s. `scored`).
+      const kept = useRef(resume ? resume.pos : -1);
+      const store = (at, q, l) => {
+        if (kept.current >= at) return;
+        kept.current = at;
+        keep({ queue: q, pos: at, log: l, leaves: leaves.current, watched: watched.current, secs: seconds() });
+      };
+      useEffect(() => { store(0, queue, log); }, []);
+
       // Ergebnis verbuchen. Gibt den neuen Stand zurück, weil Karteikarten
       // sofort weiterschalten — dort darf `next` nicht mit dem alten Zustand
       // rechnen (sonst fehlt das letzte Wort in der Bilanz und die
@@ -4977,7 +5242,7 @@
       // einmal die Selbstbewertungs-Knöpfe unter einem gewerteten Wort. Beides
       // buchte den Lernstand sonst doppelt.
       const finish = (ok, typed = null, solution = task.solution) => {
-        if (item.retry || scored.current === pos) return { nextLog: log, nextQueue: queue };
+        if (item.retry || scored.current === pos) { store(pos + 1, queue, log); return { nextLog: log, nextQueue: queue }; }
         scored.current = pos;
         onResult(item.word, ok);
         const nextLog = [...log, { item, ok, input: typed, solution }];
@@ -4985,6 +5250,7 @@
         const nextQueue = ok || exam ? queue : [...queue, { ...item, retry: true }];
         setLog(nextLog);
         setQueue(nextQueue);
+        store(pos + 1, nextQueue, nextLog);
         return { nextLog, nextQueue };
       };
       const settle = (r, typed) => {
@@ -5073,7 +5339,7 @@
       const next = (q = queue, l = log) => {
         if (pos + 1 >= q.length) {
           if (exam && fsElement()) toggleFullscreen();
-          onDone({ log: l, seconds: Math.round((Date.now() - startedAt) / 1000), exam, leaves: leaves.current, watched: watched.current });
+          onDone({ log: l, seconds: seconds(), exam, leaves: leaves.current, watched: watched.current });
           return;
         }
         setPos(pos + 1);
@@ -5142,9 +5408,14 @@
 
       // Blitzrunde: der Wecker liest den Stand aus der Ref — die Closure wäre
       // vom Moment des Stellens. Was schon dasteht, wird noch gewertet.
+      // In der Pause aus MyPath steht er still und läuft danach mit dem Rest
+      // weiter (`left`, pro Stelle der Warteschlange).
       latest.current = { input, built, grade, parsed };
+      const left = useRef({ pos: -1, ms: 0 });
       useEffect(() => {
-        if (!timed || phase !== 'ask' || !item) return;
+        if (!timed || phase !== 'ask' || !item || halted) return;
+        if (left.current.pos !== pos) left.current = { pos, ms: opts.timer * 1000 };
+        const since = Date.now();
         const id = setTimeout(() => {
           const { input, built, grade, parsed } = latest.current;
           const answer = mode === 'scramble' ? built.map((j) => task.letters[j]).join('') : mode === 'parse' ? parsed : input;
@@ -5153,9 +5424,9 @@
           const given = mode === 'parse' ? parseReady(answer) : TYPED_MODES.includes(mode) && (answer.trim() || task.need);
           const r = given ? grade(answer) : { status: 'wrong', solution: task.solution };
           settle(r.status === 'wrong' ? { ...r, note: 'timeUp' } : r, shown(answer));
-        }, opts.timer * 1000);
-        return () => clearTimeout(id);
-      }, [pos, phase]);
+        }, left.current.ms);
+        return () => { clearTimeout(id); left.current.ms -= Date.now() - since; };
+      }, [pos, phase, halted]);
 
       if (!item) return null;
       // Hinweise: H: steht immer da, HF:/HA: gehören zu einer Seite — bei der
@@ -5459,7 +5730,7 @@
             extra={exam && <span className="ml-2 px-1.5 rounded bg-rot-weich text-rot text-xs font-semibold">{t('examTag')}</span>}>
             <div onKeyDown={onKey} className={`${CARD} p-6 sm:p-8 mb-4 relative overflow-hidden ${HAND_MODES.includes(mode) ? 'sketch' : ''}`}>
               {timed && phase === 'ask' && (
-                <div key={pos} className="absolute left-0 top-0 h-1.5 bg-orange-voll" style={{ animation: `shrink ${opts.timer}s linear forwards` }} />
+                <div key={pos} className="absolute left-0 top-0 h-1.5 bg-orange-voll" style={{ animation: `shrink ${opts.timer}s linear forwards`, animationPlayState: halted ? 'paused' : 'running' }} />
               )}
               {item.word.img && <WordImage url={item.word.img} className="mx-auto mb-4 p-2 max-w-full max-h-48 sm:max-h-64" />}
               {head}
@@ -5477,17 +5748,21 @@
     // zugeordnet wurde. Keine Wiederholungsschlange — die Gruppe ist erst
     // fertig, wenn alle Paare stehen.
     const MATCH_GROUP = 6;
-    const MatchRound = ({ set, opts, words, onDone, onBack, onResult }) => {
+    const MatchRound = ({ set, opts, words, resume, keep, onDone, onBack, onResult }) => {
       // Eine Restgruppe mit einem einzigen Paar wäre keine Aufgabe: ans Ende der vorigen
-      const [groups] = useState(() => groupsOf(opts.order === 'random' ? shuffleArray(words) : words, MATCH_GROUP, 1));
-      const [g, setG] = useState(0);
-      const [right, setRight] = useState(() => shuffleArray(groups[0]));
+      const [groups] = useState(() => (resume ? resume.groups : groupsOf(opts.order === 'random' ? shuffleArray(words) : words, MATCH_GROUP, 1)));
+      const [g, setG] = useState(resume ? resume.g : 0);
+      const [right, setRight] = useState(() => (resume ? resume.right : shuffleArray(groups[0])));
       const [left, setLeft] = useState(null); // gewähltes Wort links
-      const [matched, setMatched] = useState([]); // Wörter (Objekte) dieser Gruppe
+      const [matched, setMatched] = useState(resume ? resume.matched : []); // Wörter (Objekte) dieser Gruppe
       const [flash, setFlash] = useState(null); // { l, r } bei Fehlversuch
-      const [errored, setErrored] = useState([]); // Wörter mit Fehlversuch
-      const [log, setLog] = useState([]);
-      const [startedAt] = useState(Date.now);
+      const [errored, setErrored] = useState(resume ? resume.errored : []); // Wörter mit Fehlversuch
+      const [log, setLog] = useState(resume ? resume.log : []);
+      const seconds = useClock(resume ? resume.secs : 0);
+      // Runde merken (s. «Runde fortsetzen»): beim Start, nach jedem Paar und
+      // nach jedem Fehlgriff (der entscheidet, ob das Paar noch zählt)
+      const store = (patch) => keep({ groups, g, right, matched, errored, log, secs: seconds(), ...patch });
+      useEffect(() => { if (!resume) store({}); }, []);
       const [ask, dialogNode] = useAsk();
       // Beide Zeitgeber müssen beim Verlassen weg: sonst reisst der Wechsel
       // zur nächsten Gruppe eine schon beendete Runde in die Bilanz.
@@ -5510,15 +5785,22 @@
           setMatched(nextMatched);
           setLeft(null);
           if (nextMatched.length === group.length) {
+            // Die nächste Gruppe wird gleich gemischt und gemerkt, nicht erst
+            // nach der halben Sekunde: wer genau dann unterbricht, stünde
+            // sonst vor einer fertigen Gruppe, die nie weiterschaltet.
+            const last = g + 1 >= groups.length;
+            const nextRight = last ? [] : shuffleArray(groups[g + 1]);
+            store({ g: g + 1, right: nextRight, matched: [], errored: [], log: nextLog });
             later(() => {
-              if (g + 1 >= groups.length) { onDone({ log: nextLog, seconds: Math.round((Date.now() - startedAt) / 1000) }); return; }
+              if (last) { onDone({ log: nextLog, seconds: seconds() }); return; }
               setG(g + 1);
-              setRight(shuffleArray(groups[g + 1]));
+              setRight(nextRight);
               setMatched([]);
               setErrored([]);
             }, 500);
-          }
+          } else store({ matched: nextMatched, log: nextLog });
         } else {
+          if (!errored.includes(left)) store({ errored: [...errored, left] });
           setErrored((e) => (e.includes(left) ? e : [...e, left]));
           setFlash({ l: left, r: w });
           later(() => { setFlash(null); setLeft(null); }, 700);
@@ -5568,21 +5850,28 @@
     // «Prüfen» wertet jede leere Zelle für sich (`forms`: ohne Tippfehler-
     // und Artikel-Toleranz); gezählt wird pro Form, wie in den anderen Modi.
     // Enter springt spaltenweise weiter — eine Zeitform von oben nach unten.
-    const TableRound = ({ set, opts, words, onDone, onBack, onResult }) => {
+    const TableRound = ({ set, opts, words, resume, keep, onDone, onBack, onResult }) => {
       const [tables] = useState(() => {
         const bySrc = new Map();
         for (const w of words) {
-          if (!bySrc.has(w.src)) bySrc.set(w.src, { tab: w.tab, cells: [] });
+          if (!bySrc.has(w.src)) bySrc.set(w.src, { src: w.src, tab: w.tab, cells: [] });
           bySrc.get(w.src).cells.push(w);
         }
+        if (resume) return resume.tabs.map((src) => bySrc.get(src));
         const list = [...bySrc.values()];
         return opts.order === 'random' ? shuffleArray(list) : list;
       });
-      const [g, setG] = useState(0);
+      const [g, setG] = useState(resume ? resume.g : 0);
       const [vals, setVals] = useState({});
       const [results, setResults] = useState(null); // nach dem Prüfen: { 'i,j': Ergebnis }
-      const [log, setLog] = useState([]);
-      const [startedAt] = useState(Date.now);
+      const [log, setLog] = useState(resume ? resume.log : []);
+      const seconds = useClock(resume ? resume.secs : 0);
+      // Runde merken (s. «Runde fortsetzen»): beim Start und nach jedem
+      // «Prüfen» — dann schon mit der nächsten Tabelle, die geprüfte ist
+      // gewertet und käme sonst nochmals. Was in den Feldern steht, geht
+      // nicht mit: die laufende Tabelle beginnt leer.
+      const store = (at, l) => keep({ tabs: tables.map((tb) => tb.src), g: at, log: l, secs: seconds() });
+      useEffect(() => { if (!resume) store(0, log); }, []);
       const [ask, dialogNode] = useAsk();
       const rootRef = useRef(null);
       const { tab, cells } = tables[g];
@@ -5607,10 +5896,12 @@
           entries.push({ item: { word: w, dir: 'ab' }, ok, input: typed, solution: r.solution });
         }
         setResults(out);
-        setLog((l) => [...l, ...entries]);
+        const nextLog = [...log, ...entries];
+        setLog(nextLog);
+        store(g + 1, nextLog);
       };
       const next = () => {
-        if (g + 1 >= tables.length) { onDone({ log, seconds: Math.round((Date.now() - startedAt) / 1000) }); return; }
+        if (g + 1 >= tables.length) { onDone({ log, seconds: seconds() }); return; }
         setG(g + 1);
         setVals({});
         setResults(null);
@@ -5714,7 +6005,7 @@
     // `no-cache` holt immer das neuste Spiel, die laufende App kann aber älter
     // sein (Pages cacht index.html 10 min, die Home-Bildschirm-App lebt Tage)
     // — dann «neu laden» statt eines Absturzes mitten im Spiel.
-    const GAME_API = 1;
+    const GAME_API = 2;
     const loadGame = (mode) => loadOnce(GAME_FILE[mode], () => GAMES[mode], (signal) =>
       fetch(GAME_FILE[mode], { cache: 'no-cache', signal })
         .then((r) => { if (!r.ok) throw new Error(GAME_FILE[mode]); return r.text(); })
@@ -5828,16 +6119,34 @@
       const goRef = useRef(!!preset.go);
       const go = goRef.current;
       goRef.current = false;
-      const startRound = (opts, words) => setStage({ kind: 'run', opts, words, n: Date.now() });
+      // Die angefangene Runde dieses Sets (s. «Runde fortsetzen»): gelesen,
+      // sobald die Set-Seite steht — auch nach «Beenden» mitten in der Runde.
+      const saved = useMemo(() => (stage.kind === 'setup' ? loadRound(setKey, set) : null), [stage, setKey, set]);
+      const startRound = (opts, words) => {
+        // Jede neue Runde ersetzt die gemerkte beim ersten Merken selbst. Ein
+        // Spiel merkt nichts: dort fiele sie nie weg und stünde nach dem
+        // Spiel wieder als «angefangen» da.
+        if (!roundKind(opts.mode)) dropRound();
+        setStage({ kind: 'run', opts, words, n: Date.now() });
+      };
+      // Mit dem Ergebnis ist die Runde fertig und nichts mehr fortzusetzen
+      const endRound = (opts, words, res) => { dropRound(); setStage({ kind: 'done', opts, words, res }); };
+      const resumeRound = () => {
+        const { opts, words, state } = saved;
+        // Alles beantwortet, nur das Ergebnis fehlte noch: gleich dorthin
+        if (saved.done) endRound(opts, words, { log: state.log, seconds: state.secs, exam: isExam(opts), leaves: state.leaves, watched: state.watched });
+        else setStage({ kind: 'run', opts, words, resume: state, n: Date.now() });
+      };
       // Formen: die Runde sieht die Tabellen als Wörter (gedrehte Sprachen, s. formSet)
       const roundSet = stage.opts && stage.opts.forms ? formSet(set) : set;
 
       if (stage.kind === 'run') {
         const Round = { match: MatchRound, table: TableRound }[stage.opts.mode] || (GAME_FILE[stage.opts.mode] ? GameRound : Practice);
         return (
-          <Round key={stage.n} set={roundSet} opts={stage.opts} words={stage.words} prog={prog}
+          <Round key={stage.n} set={roundSet} opts={stage.opts} words={stage.words} prog={prog} resume={stage.resume}
+            keep={(state) => saveRound(packRound(setKey, set, stage.opts, stage.words, state))}
             onResult={(word, ok) => onResult(setKey, word, ok)}
-            onDone={(res) => setStage({ kind: 'done', opts: stage.opts, words: stage.words, res })}
+            onDone={(res) => endRound(stage.opts, stage.words, res)}
             onBack={() => setStage({ kind: 'setup' })} />
         );
       }
@@ -5849,7 +6158,7 @@
             onBack={() => setStage({ kind: 'setup' })} />
         );
       }
-      return <SetPage set={set} prog={prog} preset={preset} go={go} onStart={startRound} onReset={() => onReset(setKey)} onBack={onBack} />;
+      return <SetPage set={set} prog={prog} preset={preset} go={go} saved={saved} onStart={startRound} onResume={resumeRound} onReset={() => onReset(setKey)} onBack={onBack} />;
     };
 
     // ---------- Set aus der Route laden ----------

@@ -4,6 +4,17 @@ Vokabeltrainer für den Unterricht, komplett clientseitig wie MyMemory: eine
 `index.html`, kein Backend, gespeichert im Browser, geteilt per Direktlink/QR.
 Live: https://manuel-benz.github.io/MyVoci/
 
+**Stand (08.12.2026):** **Runde fortsetzen**: Eine unterbrochene Runde (neu
+geladen, Fenster in MyPath geschlossen, «Beenden») steht auf der Set-Seite als
+«Angefangene Runde» und geht genau dort weiter: gleiche Einstellungen, gleiche
+Reihenfolge, gleiche Zähler, der Lernstand zählt nichts doppelt. Gemerkt unter
+`myvoci_runde` (in MyPath auf dem Server), nur bei Start und Antwort geschrieben,
+14 Tage gültig, weg mit dem Ergebnis. Alle Modi ausser Verteidigen, auch Prüfung,
+Zuordnen und Tabelle. `go=1` startet nicht mehr über eine angefangene Runde hinweg.
+Dazu **Pause aus MyPath** (`pause`/`weiter`): Zeit der Runde, Blitzrunde,
+Verteidigen, Vorlesen und Mikrofon ruhen, solange MyPath das Fenster versteckt.
+Headless geprüft (`tools/test-runde.js`), auf dem iPad und in MyPath selbst noch nicht.
+
 **Stand (12.11.2026):** **Latein: Konjugation automatisch**: Lateinverben zeigen
 ihre Klasse (a-, e-, i-, konsonantische, gemischte Konjugation, unregelmässig,
 Deponens) bei der Lateinseite, wie ein HF:/HA:-Hinweis — beim Üben, in der
