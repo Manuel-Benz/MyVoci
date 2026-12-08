@@ -641,7 +641,14 @@ Test `tools/test-runde.js`.
   stammen).
 - **Ende:** mit dem Ergebnis (`endRound` im Trainer) ist sie weg. War alles
   beantwortet und nur das Ergebnis fehlte, führt «fortsetzen» direkt dorthin.
-- **Prüfung:** fortsetzbar, der Unterbruch zählt als einmal «Bildschirm verlassen».
+- **Prüfung:** fortsetzbar, der Unterbruch zählt als einmal «Bildschirm verlassen»
+  und wird beim Fortsetzen gleich gemerkt (sonst ginge ein zweiter vor der nächsten
+  Antwort verloren). Sonst schreibt das Fortsetzen nichts.
+- **Späte Antworten:** Kommt die Erkennung von Handschrift oder Sprache erst nach
+  «Beenden» zurück, zählt sie nicht (`gone` in `Practice`) — sonst buchte sie den
+  Lernstand und überschriebe die gemerkte (oder schon eine neue) Runde.
+- Scheitert das Schreiben (Speicher voll), fällt die gemerkte Runde weg, statt dass
+  eine ältere mit schon gezählten Wörtern stehen bleibt.
 - **Nicht fortsetzbar: Verteidigen** (Echtzeit). `startRound` räumt dort die
   gemerkte Runde weg, sonst stünde sie nach dem Spiel wieder als «angefangen» da.
 - Ein neuer Modus mit eigener Komponente braucht einen Eintrag in `ROUND_CODEC`

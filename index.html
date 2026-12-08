@@ -2761,8 +2761,9 @@
       // Ein offener Mikrofon-Dialog oder ein hängender Dienst melden nichts —
       // nach zehn Sekunden brechen wir selber ab, sonst bliebe der Knopf grau.
       const timer = setTimeout(() => { try { rec.abort(); } catch {} }, 10000);
-      const finish = (fn) => { if (done) return; done = true; stopRec = null; clearTimeout(timer); fn(); };
-      stopRec = () => { try { rec.abort(); } catch {} };
+      const stop = () => { try { rec.abort(); } catch {} };
+      const finish = (fn) => { if (done) return; done = true; if (stopRec === stop) stopRec = null; clearTimeout(timer); fn(); };
+      stopRec = stop;
       rec.onresult = (e) => finish(() => resolve([...e.results[0]].map((r) => r.transcript)));
       rec.onerror = (e) => finish(() => reject(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'denied' : 'nothing'));
       rec.onend = () => finish(() => reject('nothing'));
@@ -4794,11 +4795,10 @@
     };
     const loadRound = (setKey, set) => unpackRound(readLocal(ROUND_KEY, null), setKey, set);
     const dropRound = () => dropLocal(ROUND_KEY);
-    // Zu gross oder nicht zu packen: dann auch die alte Runde weg — sie
+    // Zu gross, nicht zu packen oder Speicher voll: dann auch die alte Runde weg — sie
     // stünde sonst als «angefangen» da, obwohl längst eine andere läuft.
     const saveRound = (round) => {
-      if (round && JSON.stringify(round).length <= ROUND_MAX) writeLocal(ROUND_KEY, round);
-      else dropRound();
+      if (!(round && JSON.stringify(round).length <= ROUND_MAX && writeLocal(ROUND_KEY, round))) dropRound();
     };
 
     // ---------- Üben ----------
@@ -5144,6 +5144,10 @@
       const inkAsking = useRef(false); // dasselbe fürs Sperren — ein Zustand käme zu spät
       const padRef = useRef(null);
       const scored = useRef(-1); // welche Stelle der Warteschlange schon verbucht ist
+      // Runde verlassen: eine Antwort, die erst danach ankommt (Erkennung von
+      // Handschrift oder Sprache), zählt nicht mehr und merkt nichts mehr
+      const gone = useRef(false);
+      useEffect(() => () => { gone.current = true; }, []);
       // Fortgesetzt: die Unterbrechung selbst war ein Verlassen
       const leaves = useRef(resume ? resume.leaves + 1 : 0); // Prüfung: wie oft Vollbild/App verlassen
       const watched = useRef(!!resume && resume.watched); // war das Vollbild je aktiv? Sonst überwacht niemand
@@ -5222,15 +5226,12 @@
       // Antwort, und zwar schon mit der nächsten Stelle. Wer unterbricht,
       // solange die Rückmeldung steht, bekommt das gewertete Wort so nicht
       // nochmals — der Lernstand zählte es sonst doppelt. Das Wort, das
-      // gerade gefragt war, kommt dagegen von vorn. `kept`: jede Stelle nur
-      // einmal, `finish` kann für dieselbe mehrfach laufen (s. `scored`).
-      const kept = useRef(resume ? resume.pos : -1);
-      const store = (at, q, l) => {
-        if (kept.current >= at) return;
-        kept.current = at;
-        keep({ queue: q, pos: at, log: l, leaves: leaves.current, watched: watched.current, secs: seconds() });
-      };
-      useEffect(() => { store(0, queue, log); }, []);
+      // gerade gefragt war, kommt dagegen von vorn. Jede Stelle nur einmal:
+      // `finish` kann für dieselbe mehrfach laufen (s. `scored`).
+      const store = (at, q, l) => keep({ queue: q, pos: at, log: l, leaves: leaves.current, watched: watched.current, secs: seconds() });
+      // Eine fortgesetzte Prüfung gleich nochmals: der Unterbruch zählt als
+      // Verlassen und ginge sonst bei einem zweiten vor der nächsten Antwort verloren
+      useEffect(() => { if (!resume) store(0, queue, log); else if (exam) store(resume.pos, queue, log); }, []);
 
       // Ergebnis verbuchen. Gibt den neuen Stand zurück, weil Karteikarten
       // sofort weiterschalten — dort darf `next` nicht mit dem alten Zustand
@@ -5242,8 +5243,10 @@
       // einmal die Selbstbewertungs-Knöpfe unter einem gewerteten Wort. Beides
       // buchte den Lernstand sonst doppelt.
       const finish = (ok, typed = null, solution = task.solution) => {
-        if (item.retry || scored.current === pos) { store(pos + 1, queue, log); return { nextLog: log, nextQueue: queue }; }
+        if (scored.current === pos) return { nextLog: log, nextQueue: queue };
         scored.current = pos;
+        // Eine Wiederholung zählt nicht mehr, nur die Stelle rückt weiter
+        if (item.retry) { store(pos + 1, queue, log); return { nextLog: log, nextQueue: queue }; }
         onResult(item.word, ok);
         const nextLog = [...log, { item, ok, input: typed, solution }];
         // In der Prüfung gibt es keine zweite Chance
@@ -5254,6 +5257,7 @@
         return { nextLog, nextQueue };
       };
       const settle = (r, typed) => {
+        if (gone.current) return;
         const { nextLog, nextQueue } = finish(r.status !== 'wrong', typed, r.solution);
         if (exam) { next(nextQueue, nextLog); return; } // keine Rückmeldung, gleich weiter
         setResult(r);
@@ -5800,8 +5804,11 @@
             }, 500);
           } else store({ matched: nextMatched, log: nextLog });
         } else {
-          if (!errored.includes(left)) store({ errored: [...errored, left] });
-          setErrored((e) => (e.includes(left) ? e : [...e, left]));
+          if (!errored.includes(left)) {
+            const nextErrored = [...errored, left];
+            store({ errored: nextErrored });
+            setErrored(nextErrored);
+          }
           setFlash({ l: left, r: w });
           later(() => { setFlash(null); setLeft(null); }, 700);
         }
@@ -5870,7 +5877,8 @@
       // «Prüfen» — dann schon mit der nächsten Tabelle, die geprüfte ist
       // gewertet und käme sonst nochmals. Was in den Feldern steht, geht
       // nicht mit: die laufende Tabelle beginnt leer.
-      const store = (at, l) => keep({ tabs: tables.map((tb) => tb.src), g: at, log: l, secs: seconds() });
+      const [tabs] = useState(() => tables.map((tb) => tb.src));
+      const store = (at, l) => keep({ tabs, g: at, log: l, secs: seconds() });
       useEffect(() => { if (!resume) store(0, log); }, []);
       const [ask, dialogNode] = useAsk();
       const rootRef = useRef(null);

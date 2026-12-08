@@ -246,6 +246,7 @@ const OPTS = { mode: 'write', input: 'write', forms: false, dir: 'ab', sel: 'all
   check(/Prüfungsmodus/.test(await hint()), `Angebot nennt die Prüfung: ${await hint()}`);
   await resume();
   await shows('der Hund');
+  check((await saved()).leaves === 1, 'fortgesetzte Prüfung: der Unterbruch ist sofort gemerkt (ein zweiter ginge sonst verloren)');
   await answer('x');
   check((await saved()).leaves === 1, 'fortgesetzte Prüfung: der Unterbruch zählt als Verlassen');
   for (let i = 0; i < 4; i++) await answer('x');
