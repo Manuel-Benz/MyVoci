@@ -7,7 +7,7 @@ Build-Schritt), dazu Spiele in `spiele/*.jsx`, die erst bei Bedarf laden,
 Pages ab `main`, Ordner `/`. Roadmap: PLAN.md.
 Sprache im Code, in Kommentaren und in Commits: **Deutsch**.
 
-**Eingebettet in MyPath** (seit 2026-12-07): MyPath öffnet MyVoci mit QR-Karte in einem Fenster in der Seite. Als fremde Seite hätte MyVoci darin nur einen abgetrennten Browser-Speicher, den Safari beim Neuladen verliert. Deshalb liegt der Speicher dann bei MyPath, pro Karte auf dem Server: `design/js/my-einbettung.js` (Kopie aus `~/MySuite`, `./sync.sh`, Kommentar am Dateianfang) lädt als erstes Skript und stellt in MyPath `window.mySpeicher` bereit (gleiche Aufrufe wie `localStorage`). Jeder Zugriff auf den Speicher läuft über `window.mySpeicher || localStorage` — nie direkt `localStorage`, sonst fehlt der Wert in MyPath. Die MyScript-Schlüssel (`data-lokal="myvoci_myscript"`) bleiben auch dort im Browser. Ohne MyPath ändert sich nichts. Schliesst das Kind das Fenster, hält MyPath die Seite im Hintergrund und meldet `pause`, beim Zeigen `weiter` (Abschnitt «Pause aus MyPath»); ist die Seite ganz weg, hilft «Runde fortsetzen» (eigener Abschnitt unten).
+**Eingebettet in MyPath** (seit 2026-12-07): MyPath öffnet MyVoci mit QR-Karte in einem Fenster in der Seite. Als fremde Seite hätte MyVoci darin nur einen abgetrennten Browser-Speicher, den Safari beim Neuladen verliert. Deshalb liegt der Speicher dann bei MyPath, pro Karte auf dem Server: `design/js/my-einbettung.js` (Kopie aus `~/MySuite`, `./sync.sh`, Kommentar am Dateianfang) lädt als erstes Skript und stellt in MyPath `window.mySpeicher` bereit (gleiche Aufrufe wie `localStorage`). Jeder Zugriff auf den Speicher läuft über `window.mySpeicher || localStorage` — nie direkt `localStorage`, sonst fehlt der Wert in MyPath. Auch die MyScript-Schlüssel liegen dort pro Karte (seit 2026-12-09, vorher mit `data-lokal` im Browser: Der Speicher im Fenster ist von jenem der App getrennt, die Erkennung war in MyPath deshalb ausgegraut; alte Schlüssel aus dem Fenster nimmt MyVoci einmal hinüber). Ohne MyPath ändert sich nichts. Schliesst das Kind das Fenster, hält MyPath die Seite im Hintergrund und meldet `pause`, beim Zeigen `weiter` (Abschnitt «Pause aus MyPath»); ist die Seite ganz weg, hilft «Runde fortsetzen» (eigener Abschnitt unten).
 
 **Schrift** (seit 2026-12-08): CMU Bright aus `design/fonts/` über `--schrift` (Kopie aus MySuite). Es gibt nur Roman und SemiBold: Gewichte bis 650 (auch `font-semibold`) zeigen Roman, erst ab 651 SemiBold.
 
@@ -310,7 +310,7 @@ schneiden und mit `node` prüfen (so entstanden die 26 Fälle in Phase 2).
 ## Handschrift-Erkennung (MyScript, optional)
 
 Mit zwei Schlüsseln aus developer.myscript.com (`myvoci_myscript` im
-localStorage, Eingabe in den Einstellungen jeder Seite, von der aus geübt wird —
+localStorage, in MyPath pro Karte dort, Eingabe in den Einstellungen jeder Seite, von der aus geübt wird —
 `MyScriptKeys`; «Auf ein anderes Gerät bringen» zeigt einen QR-Code/Link
 `#k=…`, der nur die Schlüssel trägt: `takeKeysFromHash` speichert sie beim
 Laden und streicht den Teil sofort aus der Adresse, `keysArrived` löst die

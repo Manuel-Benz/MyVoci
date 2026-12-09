@@ -16,8 +16,9 @@
   <link rel="stylesheet" href="design/css/my-tokens.css" />
   <link rel="stylesheet" href="design/css/my-schemen.css" />
   <!-- In MyPath eingebettet liegt der Speicher dort (window.mySpeicher), sonst im Browser.
-       Muss vor allem anderen laden. Die MyScript-Schlüssel bleiben immer im Browser. -->
-  <script src="design/js/my-einbettung.js" data-lokal="myvoci_myscript"></script>
+       Muss vor allem anderen laden. Auch die MyScript-Schlüssel liegen dann dort, pro Karte:
+       Der Browser-Speicher im Fenster ist von jenem der App getrennt und geht in Safari verloren. -->
+  <script src="design/js/my-einbettung.js"></script>
   <script>
     // ---------- Farbschema und Hell/Dunkel (My-Designsystem) ----------
     // Schema, Ton und Hell/Dunkel stehen als data-schema/data-ton/data-modus am
@@ -669,7 +670,7 @@
         inkEmpty: 'Noch nichts erkannt — zuerst schreiben.',
         inkChecking: 'Wird gelesen …',
         myscriptTitle: 'Handschrift-Erkennung (MyScript)',
-        myscriptShort: 'Erkennt bei «Handschrift, automatisch geprüft» das Geschriebene und korrigiert automatisch. Die zwei Schlüssel bleiben in diesem Browser.',
+        myscriptShort: 'Erkennt bei «Handschrift, automatisch geprüft» das Geschriebene und korrigiert automatisch. Die zwei Schlüssel bleiben in diesem Browser (in MyPath bei deiner Karte).',
         myscriptApp: 'Application Key',
         myscriptHmac: 'HMAC Key',
         myscriptOn: 'Erkennung eingeschaltet.',
@@ -1125,7 +1126,7 @@
         inkEmpty: 'Nothing recognised yet — write first.',
         inkChecking: 'Reading …',
         myscriptTitle: 'Handwriting recognition (MyScript)',
-        myscriptShort: 'Recognises what you write with “Handwriting, checked automatically” and checks it automatically. The two keys stay in this browser.',
+        myscriptShort: 'Recognises what you write with “Handwriting, checked automatically” and checks it automatically. The two keys stay in this browser (in MyPath with your card).',
         myscriptApp: 'Application key',
         myscriptHmac: 'HMAC key',
         myscriptOn: 'Recognition enabled.',
@@ -1362,9 +1363,10 @@
     // ---------- Handschrift-Erkennung (MyScript iink, Cloud) ----------
     // Optional: mit den zwei Schlüsseln aus developer.myscript.com erkennt der
     // Handschrift-Modus das Geschriebene und korrigiert wie beim Schreiben.
-    // Die Schlüssel liegen nur in diesem Browser (localStorage), nie im Code
-    // und nie im Link. Ohne Schlüssel, ohne Netz oder bei einer Sprache ohne
-    // Paket bleibt es beim Papier: aufdecken, selbst bewerten.
+    // Die Schlüssel liegen nur in diesem Browser (localStorage; in MyPath
+    // eingebettet pro Karte dort), nie im Code und nie im Set-Link. Ohne
+    // Schlüssel, ohne Netz oder bei einer Sprache ohne Paket bleibt es beim
+    // Papier: aufdecken, selbst bewerten.
     const MYSCRIPT_KEY = 'myvoci_myscript';
     const IINK_LANG = { de: 'de_DE', fr: 'fr_FR', en: 'en_US', it: 'it_IT', es: 'es_ES', pt: 'pt_PT' };
     // Version fest: `InkPad` ersetzt `eraser.end` und greift dabei auf
@@ -1372,6 +1374,12 @@
     // Beim Anheben: Radierer im Netzwerk-Tab prüfen (muss 0 Anfragen
     // schicken). Fehlen die Interna, blendet `InkPad` den Radierer aus.
     const IINK_URL = 'https://cdn.jsdelivr.net/npm/iink-ts@4.1.0/dist/iink.min.js';
+    // In MyPath lagen die Schlüssel bis 2026-12-09 im Browser des Fensters: einmal hinübernehmen
+    // und dort löschen, sonst bekäme jede weitere Karte auf diesem Gerät sie auch. Erst löschen, wenn
+    // MyPath sie hat: Nach einem Neuladen im Rahmen schreibt `mySpeicher` still nichts.
+    if (window.mySpeicher && !readLocal(MYSCRIPT_KEY, null)) {
+      try { const alt = JSON.parse(localStorage.getItem(MYSCRIPT_KEY)); if (alt && alt.app && alt.hmac) { writeLocal(MYSCRIPT_KEY, alt); if (readLocal(MYSCRIPT_KEY, null)) localStorage.removeItem(MYSCRIPT_KEY); } } catch {}
+    }
     const myscriptKeys = () => { const k = readLocal(MYSCRIPT_KEY, null); return k && k.app && k.hmac ? k : null; };
     // Weitergabe an ein zweites Gerät der Familie: ein Link, der nur die
     // Schlüssel trägt (`#k=`), einmal gescannt, dann gespeichert und aus der

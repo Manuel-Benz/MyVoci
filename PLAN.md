@@ -4,6 +4,14 @@ Vokabeltrainer für den Unterricht, komplett clientseitig wie MyMemory: eine
 `index.html`, kein Backend, gespeichert im Browser, geteilt per Direktlink/QR.
 Live: https://manuel-benz.github.io/MyVoci/
 
+**Stand (09.12.2026):** **MyScript-Schlüssel in MyPath pro Karte**: Eingebettet
+lagen sie im Browser des Fensters, den Safari vom Speicher der App trennt; die
+automatische Erkennung war in MyPath deshalb ausgegraut. Jetzt liegen sie wie
+alles andere bei MyPath (ohne `data-lokal`), alte Schlüssel aus dem Fenster
+werden einmal übernommen und dort gelöscht. Offen: In MyPath nahm die Fläche
+«selbst bewerten» bei Rafael weder Finger noch Stift an, im Code ohne Ursache;
+am iPad eingrenzen. Die Tests brauchen Playwright (hier nicht installiert).
+
 **Stand (08.12.2026):** **Runde fortsetzen**: Eine unterbrochene Runde (neu
 geladen, Fenster in MyPath geschlossen, «Beenden») steht auf der Set-Seite als
 «Angefangene Runde» und geht genau dort weiter: gleiche Einstellungen, gleiche
