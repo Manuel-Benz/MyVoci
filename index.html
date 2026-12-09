@@ -663,6 +663,8 @@
         dirReconnect: 'Ordner freigeben',
         dirError: (name) => `Der Ordner «${name}» ist nicht erreichbar (verschoben, gelöscht oder Zugriff verweigert). Änderungen bleiben bis dahin nur im Browser.`,
         penOnly: 'Nur Stift annehmen (Finger ignorieren)',
+        penOnlyShort: 'nur Stift',
+        penOnlyFinger: 'Nur Stift ist an: Finger zählen nicht. Ausschalten auf der Set-Seite unter «Dazu».',
         penClear: 'Fläche leeren',
         padPen: 'Stift',
         padErase: 'Radierer',
@@ -1119,6 +1121,8 @@
         dirReconnect: 'Grant access',
         dirError: (name) => `The folder “${name}” is not reachable (moved, deleted or access denied). Until then, changes stay in the browser only.`,
         penOnly: 'Pen only (ignore fingers)',
+        penOnlyShort: 'pen only',
+        penOnlyFinger: 'Pen only is on: fingers don’t count. Turn it off on the set page under “Extras”.',
         penClear: 'Clear pad',
         padPen: 'Pen',
         padErase: 'Eraser',
@@ -4476,7 +4480,8 @@
               <div className={`${CARD} p-5 sm:p-6 mb-6`}>
                 <h2 className="text-lg font-semibold text-text mb-1">{t('resumeTitle')}</h2>
                 <p className="text-sm text-text-2 mb-4">
-                  {[t(MODE_LABEL[MODE_GROUP[resume.opts.mode] || resume.opts.mode]), isExam(resume.opts) && t('exam'), t(...resume.spot)].filter(Boolean).join(' · ')}
+                  {[t(MODE_LABEL[MODE_GROUP[resume.opts.mode] || resume.opts.mode]), isExam(resume.opts) && t('exam'),
+                    HAND_MODES.includes(resume.opts.mode) && resume.opts.penOnly && t('penOnlyShort'), t(...resume.spot)].filter(Boolean).join(' · ')}
                 </p>
                 <div className="flex flex-col sm:flex-row gap-3">
                   <button onClick={onResume} className={`flex-1 ${BTN_PRIMARY} px-4 py-3`}>{t('resumeGo')}</button>
@@ -4950,7 +4955,9 @@
     // Auge, wie auf Papier. `clearKey` von aussen hochzählen = leeren.
     // `tool` = 'write' | 'erase' (die Werte von iink): der Radierer malt mit `destination-out`
     // Löcher in die Fläche; die Grundlinie ist Hintergrund und bleibt.
-    const Sketch = ({ penOnly, clearKey, tool }) => {
+    // `onFinger`: ein Finger kam, während «Nur Stift» an ist (Hinweis in der Übung,
+    // sonst sieht niemand, warum die Fläche nichts annimmt)
+    const Sketch = ({ penOnly, clearKey, tool, onFinger }) => {
       const canvasRef = useRef(null);
       const drawing = useRef(false);
       const last = useRef(null);
@@ -4987,7 +4994,7 @@
       }, [clearKey]);
       const pos = (e) => { const r = canvasRef.current.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
       const down = (e) => {
-        if (penOnly && e.pointerType !== 'pen') return;
+        if (penOnly && e.pointerType !== 'pen') { onFinger && onFinger(); return; }
         e.preventDefault();
         drawing.current = true;
         last.current = pos(e);
@@ -5028,8 +5035,10 @@
     // `checkInk` sich beim Prüfen, und gewertet wird genau der.
     // `tool` schaltet das eingebaute Werkzeug von iink um: der Radierer
     // nimmt ganze Striche weg, und «Prüfen» erkennt nur, was übrig bleibt.
-    const InkPad = ({ lang, keys, penOnly, clearKey, tool, padRef, onFail, onNoErase }) => {
+    const InkPad = ({ lang, keys, penOnly, clearKey, tool, padRef, onFail, onNoErase, onFinger }) => {
       const rootRef = useRef(null);
+      const fingerRef = useRef(onFinger);
+      fingerRef.current = onFinger;
       const toolRef = useRef(tool);
       toolRef.current = tool;
       useEffect(() => {
@@ -5097,7 +5106,11 @@
       useEffect(() => {
         const el = rootRef.current;
         const stopTouch = (e) => e.preventDefault();
-        const notPen = (e) => { if (e.pointerType !== 'pen') { e.stopPropagation(); e.preventDefault(); } };
+        const notPen = (e) => {
+          if (e.pointerType === 'pen') return;
+          e.stopPropagation(); e.preventDefault();
+          if (e.type === 'pointerdown' && fingerRef.current) fingerRef.current();
+        };
         el.addEventListener('touchstart', stopTouch, { passive: false });
         el.addEventListener('touchmove', stopTouch, { passive: false });
         if (penOnly) for (const type of POINTER_EVENTS) el.addEventListener(type, notPen, true);
@@ -5148,6 +5161,7 @@
       const [inkFail, setInkFail] = useState(false); // Handschrift: Fläche kam gar nicht → Papier
       const [noErase, setNoErase] = useState(false); // iink ohne die erwarteten Interna → kein Radierer
       const [inkNote, setInkNote] = useState(''); // Handschrift: Meldung zu diesem einen Versuch
+      const [finger, setFinger] = useState(false); // Handschrift: ein Finger kam, «Nur Stift» ist an
       const [inkBusy, setInkBusy] = useState(false); // Handschrift: Erkennung unterwegs (fürs Auge)
       const inkAsking = useRef(false); // dasselbe fürs Sperren — ein Zustand käme zu spät
       const padRef = useRef(null);
@@ -5536,14 +5550,14 @@
       // der Ausfall mitten in der Runde — dann ohne Kontrolle weiter.
       const inkOn = mode === 'ink' && !inkFail;
       if (HAND_MODES.includes(mode)) {
-        const note = inkNote || (inkFail && t('inkFail'));
+        const note = inkNote || (inkFail && t('inkFail')) || (finger && t('penOnlyFinger'));
         body = (
           <>
             {note && <p className="text-sm text-orange mb-2">{note}</p>}
             {inkOn
               ? <InkPad lang={IINK_LANG[answerLang]} keys={myscript} penOnly={opts.penOnly}
-                  clearKey={sketchKey} tool={padTool} padRef={padRef} onFail={() => setInkFail(true)} onNoErase={() => setNoErase(true)} />
-              : <Sketch penOnly={opts.penOnly} clearKey={sketchKey} tool={padTool} />}
+                  clearKey={sketchKey} tool={padTool} padRef={padRef} onFail={() => setInkFail(true)} onNoErase={() => setNoErase(true)} onFinger={() => setFinger(true)} />
+              : <Sketch penOnly={opts.penOnly} clearKey={sketchKey} tool={padTool} onFinger={() => setFinger(true)} />}
             {phase === 'ask' ? (
               <div className="flex flex-wrap gap-3 mt-3">
                 {!(inkOn && noErase) && <Choice value={padTool} onChange={setPadTool}
