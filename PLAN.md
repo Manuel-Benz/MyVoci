@@ -8,9 +8,13 @@ Live: https://manuel-benz.github.io/MyVoci/
 lagen sie im Browser des Fensters, den Safari vom Speicher der App trennt; die
 automatische Erkennung war in MyPath deshalb ausgegraut. Jetzt liegen sie wie
 alles andere bei MyPath (ohne `data-lokal`), alte Schlüssel aus dem Fenster
-werden einmal übernommen und dort gelöscht. Offen: In MyPath nahm die Fläche
-«selbst bewerten» bei Rafael weder Finger noch Stift an, im Code ohne Ursache;
-am iPad eingrenzen. Die Tests brauchen Playwright (hier nicht installiert).
+werden einmal übernommen und dort gelöscht. **Hinweis «Nur Stift»**: In MyPath
+nahm die Fläche bei Rafael keinen Finger an, weil im Speicher seiner Karte «Nur
+Stift annehmen» an war (direkt im Browser war es aus: zwei getrennte Speicher).
+Jetzt sagt die Übung es über der Fläche, sobald ein Finger kommt, solange noch
+kein Stift schrieb (`usePenSeen`: die aufgelegte Hand beim Schreiben mit dem
+Stift ist kein Fehler), und die angefangene Runde nennt «nur Stift». Die Tests
+brauchen Playwright (hier nicht installiert).
 
 **Stand (08.12.2026):** **Runde fortsetzen**: Eine unterbrochene Runde (neu
 geladen, Fenster in MyPath geschlossen, «Beenden») steht auf der Set-Seite als

@@ -4955,10 +4955,20 @@
     // Auge, wie auf Papier. `clearKey` von aussen hochzählen = leeren.
     // `tool` = 'write' | 'erase' (die Werte von iink): der Radierer malt mit `destination-out`
     // Löcher in die Fläche; die Grundlinie ist Hintergrund und bleibt.
-    // `onFinger`: ein Finger kam, während «Nur Stift» an ist (Hinweis in der Übung,
-    // sonst sieht niemand, warum die Fläche nichts annimmt)
+    // `onFinger(true)`: ein Finger kam, während «Nur Stift» an ist (Hinweis in der Übung,
+    // sonst sieht niemand, warum die Fläche nichts annimmt). Erst wenn noch kein Stift
+    // schrieb: Wer mit dem Stift schreibt, legt die Hand auf, und das ist kein Fehler.
+    // Mit dem ersten Stift `onFinger(false)`.
+    const usePenSeen = (onFinger) => {
+      const seen = useRef(false);
+      return (e) => {
+        if (e.pointerType === 'pen') { if (!seen.current) { seen.current = true; onFinger && onFinger(false); } }
+        else if (!seen.current && onFinger) onFinger(true);
+      };
+    };
     const Sketch = ({ penOnly, clearKey, tool, onFinger }) => {
       const canvasRef = useRef(null);
+      const sawPointer = usePenSeen(onFinger);
       const drawing = useRef(false);
       const last = useRef(null);
       useEffect(() => {
@@ -4994,7 +5004,7 @@
       }, [clearKey]);
       const pos = (e) => { const r = canvasRef.current.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
       const down = (e) => {
-        if (penOnly && e.pointerType !== 'pen') { onFinger && onFinger(); return; }
+        if (penOnly) { sawPointer(e); if (e.pointerType !== 'pen') return; }
         e.preventDefault();
         drawing.current = true;
         last.current = pos(e);
@@ -5037,8 +5047,9 @@
     // nimmt ganze Striche weg, und «Prüfen» erkennt nur, was übrig bleibt.
     const InkPad = ({ lang, keys, penOnly, clearKey, tool, padRef, onFail, onNoErase, onFinger }) => {
       const rootRef = useRef(null);
-      const fingerRef = useRef(onFinger);
-      fingerRef.current = onFinger;
+      const sawPointer = usePenSeen(onFinger);
+      const sawRef = useRef(sawPointer);
+      sawRef.current = sawPointer;
       const toolRef = useRef(tool);
       toolRef.current = tool;
       useEffect(() => {
@@ -5107,9 +5118,9 @@
         const el = rootRef.current;
         const stopTouch = (e) => e.preventDefault();
         const notPen = (e) => {
+          if (e.type === 'pointerdown') sawRef.current(e);
           if (e.pointerType === 'pen') return;
           e.stopPropagation(); e.preventDefault();
-          if (e.type === 'pointerdown' && fingerRef.current) fingerRef.current();
         };
         el.addEventListener('touchstart', stopTouch, { passive: false });
         el.addEventListener('touchmove', stopTouch, { passive: false });
@@ -5556,8 +5567,8 @@
             {note && <p className="text-sm text-orange mb-2">{note}</p>}
             {inkOn
               ? <InkPad lang={IINK_LANG[answerLang]} keys={myscript} penOnly={opts.penOnly}
-                  clearKey={sketchKey} tool={padTool} padRef={padRef} onFail={() => setInkFail(true)} onNoErase={() => setNoErase(true)} onFinger={() => setFinger(true)} />
-              : <Sketch penOnly={opts.penOnly} clearKey={sketchKey} tool={padTool} onFinger={() => setFinger(true)} />}
+                  clearKey={sketchKey} tool={padTool} padRef={padRef} onFail={() => setInkFail(true)} onNoErase={() => setNoErase(true)} onFinger={setFinger} />
+              : <Sketch penOnly={opts.penOnly} clearKey={sketchKey} tool={padTool} onFinger={setFinger} />}
             {phase === 'ask' ? (
               <div className="flex flex-wrap gap-3 mt-3">
                 {!(inkOn && noErase) && <Choice value={padTool} onChange={setPadTool}
