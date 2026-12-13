@@ -720,6 +720,7 @@ const DefenseRound = ({ set, opts, words, prog, onDone, onBack, onResult }) => {
   // Fehler neu einreihen, damit der Boss die letzten bekommt (Map behielte
   // sonst die Stelle des ersten Fehlers).
   const score = (item, ok, typed, solution) => {
+    if (typed) window.mySpeicher?.versuch?.(ok);
     if (!ok) { g.errors.delete(item.word); g.errors.set(item.word, item); }
     if (g.answered.has(item.word)) return;
     g.answered.add(item.word);

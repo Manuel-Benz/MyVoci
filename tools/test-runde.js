@@ -365,6 +365,8 @@ const OPTS = { mode: 'write', input: 'write', forms: false, dir: 'ab', sel: 'all
   await frame.getByText('Zeit abgelaufen').waitFor();
   const rest = Date.now() - t1;
   check(rest > 2500 && rest < 4500, `nach «weiter» läuft die Restzeit (${rest} ms von rund 3400)`);
+  const versuche = () => page.evaluate(() => window.msgs.filter(m => m.art === 'versuch').map(m => m.richtig));
+  check((await versuche()).length === 0, 'Start und leerer Timerablauf zählen nicht als Antwort im Fokus');
   const last = (await rounds()).at(-1);
   check(last.pos === 1 && last.secs >= 4 && last.secs <= 6, `die Zeit der Runde zählt die Pause nicht mit (${last.secs} s, Wanduhr ${Math.round((Date.now() - t0) / 1000)} s)`);
   // Fertig spielen: am Ende löscht die App die Runde auch bei MyPath
@@ -387,6 +389,8 @@ const OPTS = { mode: 'write', input: 'write', forms: false, dir: 'ab', sel: 'all
   }
   await frame.getByText('Fertig!').waitFor();
   check((await rounds()).at(-1) === null, 'eingebettet: am Ende geht das Löschen an MyPath');
+  const answers = await versuche();
+  check(answers.length === 11 && answers.every(v => v === false), 'Fokus zählt fünf Antworten und sechs Wiederholungen je einmal');
 
   // Verteidigen: in der Pause steht das Spiel, auch mit dem Fokus im Feld
   await embed({ mode: 'defense' });

@@ -5278,6 +5278,8 @@
       const finish = (ok, typed = null, solution = task.solution) => {
         if (scored.current === pos) return { nextLog: log, nextQueue: queue };
         scored.current = pos;
+        // Auch beantwortete Wiederholungen zählen im Fokus. Leerer Timerablauf zählt nicht.
+        if (typed === null || typed.trim()) window.mySpeicher?.versuch?.(ok);
         // Eine Wiederholung zählt nicht mehr, nur die Stelle rückt weiter
         if (item.retry) { store(pos + 1, queue, log); return { nextLog: log, nextQueue: queue }; }
         onResult(item.word, ok);
@@ -5815,6 +5817,7 @@
         // derselben Rückseite (Synonyme) sind sonst nicht lösbar.
         if (w === left || w.b === left.b) {
           const ok = !errored.includes(w);
+          window.mySpeicher?.versuch?.(ok);
           onResult(w, ok);
           const nextLog = [...log, { item: { word: w, dir: 'ab' }, ok }];
           setLog(nextLog);
@@ -5933,6 +5936,7 @@
           const r = typed ? checkAnswer(typed, w.b, { level: opts.level, lang, forms: true }) : { status: 'wrong', solution: variants(w.b)[0] };
           out[k] = { ...r, typed };
           const ok = r.status !== 'wrong';
+          if (typed) window.mySpeicher?.versuch?.(ok);
           onResult(w, ok);
           entries.push({ item: { word: w, dir: 'ab' }, ok, input: typed, solution: r.solution });
         }
