@@ -1,9 +1,9 @@
 # My-Designsystem – Regeln
 
-Gilt für MySchool, MyVoci, MyMemory, MyKahoot, MyTafelfussball, MySound, MyLab, MySlide, MySleep, MyLights, MyPath. Die Werte stehen in `css/my-tokens.css` und `css/my-schemen.css`. Die visuelle Referenz ist `referenz/My Designsystem.dc.html`.
+Gilt für MyOcto (Nachfolger von MySchool), MyVoci, MyMemory, MyKahoot, MyTafelfussball, MySound, MyLab, MySlide, MySleep, MyLights, MyPath. Die Werte stehen in `css/my-tokens.css` und `css/my-schemen.css`. Die visuelle Referenz ist `referenz/My Designsystem.dc.html`.
 
 ## Gemeinsam (in jeder App gleich)
-- **Schrift:** Web-Apps: CMU Bright, lokal aus `fonts/` (Token `--schrift`, `@font-face` in my-tokens.css), auch in KaTeX-Formeln. SwiftUI-Apps (MySchool, MySleep, MyLights): Systemschrift (SF Pro). Titel 700, Laufweite -0.02em. Fliesstext 16–17px, Zeilenhöhe 1.55. Kleine Überschriften 13px, 650, Grossbuchstaben, Laufweite .08em.
+- **Schrift:** Web-Apps: CMU Bright, lokal aus `fonts/` (Token `--schrift`, `@font-face` in my-tokens.css), auch in KaTeX-Formeln. SwiftUI-Apps (MyOcto, MySleep, MyLights): Systemschrift (SF Pro). Titel 700, Laufweite -0.02em. Fliesstext 16–17px, Zeilenhöhe 1.55. Kleine Überschriften 13px, 650, Grossbuchstaben, Laufweite .08em.
 - **Fette in CMU Bright:** Es gibt nur Roman und SemiBold (je mit Oblique), **kein Bold** – die Schrift soll hell bleiben. SemiBold sparsam: Titel und Kennzahlen, also CSS-Gewicht 700 und mehr. Alles bis 650 (Knöpfe, Pillen, kleine Überschriften, Listenzeilen) erscheint in Roman; das regeln die Gewichtsbereiche im `@font-face`, die Apps schreiben ihre Gewichte wie bisher. Rang entsteht über Grösse, Farbe und Grossbuchstaben, nicht über Fette. Neue Stellen mit 700 und mehr nur, wo wirklich ein Titel steht.
 - **Neutraltöne:** Hell: Grund #F6F4F1, Karte #FFFFFF, Linie #E6E2DC, Text #1D1D1F / #5A5A60 / #8A8A90. Dunkel: Grund #121213, Fläche #19191B, Karte #1F1F22, Linie #2E2E32, Text #F2F2F4 / #B4B4BA / #85858C.
 - **Radien:** 6px für Kürzel und kleine Flächen, 10px für Knöpfe und Zeilen, 14px für Karten, Pillen 999px.
@@ -12,7 +12,7 @@ Gilt für MySchool, MyVoci, MyMemory, MyKahoot, MyTafelfussball, MySound, MyLab,
 - **Pillen:** Akzent als Text auf --akzent-weich, 600, 12–13px, Padding 2–3px 8–10px. Signal-Pillen: Fehlt = --rot, Erledigt = --gruen, Warnung = --orange, Info = --blau.
 - **Akzent als Text:** Wird abgedunkelt (hell) bzw. aufgehellt (dunkel), bis er 4.5:1 auf seiner Fläche erreicht. Token `--akzent-text` (my-tokens.css): Helligkeit in OKLCH gedeckelt (hell ≤ 0.5, dunkel ≥ 0.74), Farbton bleibt.
 - **Modus erzwingen:** `data-modus="dunkel"` bzw. `"hell"` (an `<html>` oder einem Container) setzt die Neutraltöne unabhängig vom OS-Modus, z. B. für einen eigenen Umschalter der App.
-- **Akzent ohne `--akzent-ink`:** Wo eine Umgebung keine dunkle Schrift auf dem Akzent kennt (MySchool/SwiftUI: weisse Schrift auf `.borderedProminent`), braucht der Akzent hell ≥ 4.5:1 auf Weiss und dunkel ≥ 3:1 für weisse Schrift. Zissou weicht dort auf Bernstein aus (#7C4A00 / #B49000, hell ΔE ≥ 15 vom Gold #956901).
+- **Akzent ohne `--akzent-ink`:** Wo eine Umgebung keine dunkle Schrift auf dem Akzent kennt (MyOcto/SwiftUI: weisse Schrift auf `.borderedProminent`), braucht der Akzent hell ≥ 4.5:1 auf Weiss und dunkel ≥ 3:1 für weisse Schrift.
 
 ## Listen: zwei Formen
 Jede App wählt pro Liste die passende Form. Radius, Hover-Fläche, Schrift und Abstände sind bei beiden gleich.
@@ -38,7 +38,7 @@ Spiel und Bühne (für Apps mit Beamer-Bühne, z. B. MyKahoot):
 - `--spiel-N-ink`: Schrift auf der Spielfarbe. Weiss, solange es mindestens 3:1 erreicht (Antwortkacheln tragen grosse, fette Schrift), sonst #1D1D1F.
 - `--akzent-buehne` / `--akzent-buehne-ink`: Akzent auf der Bühne. Die Bühne ist in beiden Modi dunkel, deshalb gilt immer der **Dunkel-Akzent** des Schemas, unabhängig vom OS-Modus. Schrift darauf #1D1D1F (gewinnt bei allen sieben Schemen den Kontrast gegen Weiss).
 
-**Fläche und Schrift:** `--flaeche-N` ist Ton N als Fläche (Punkte, Pillen-, Chip- und Kachelgründe, Balken): kräftig, in Hell und Dunkel gleich, sichtbar ≥ 1.4:1 auf Weiss und ≥ 2.8:1 auf #1E1E1E, paarweise ΔE ≥ 25. `--ton-N` ist der Schriftsatz (Regeln 3–4); bei Glut und Lagune aus der Fläche abgeleitet, bei den älteren Schemen noch ein eigener Satz der Web-Apps. Erst die Trennung lässt die Schemen auseinanderhalten: müssen alle Töne als Schrift auf Weiss taugen, landen sie in jedem Schema im selben dunklen Band. MyOcto leitet die Schrift direkt aus der Fläche ab (in CIELAB abdunkeln bzw. aufhellen bis 3.5:1 bzw. 4.6:1).
+**Fläche und Schrift:** `--flaeche-N` ist Ton N als Fläche (Punkte, Pillen-, Chip- und Kachelgründe, Balken): kräftig, in Hell und Dunkel gleich, sichtbar ≥ 1.4:1 auf Weiss und ≥ 2.8:1 auf #1E1E1E, paarweise ΔE ≥ 21. `--ton-N` ist der Schriftsatz (Regeln 3–4); bei Glut und Lagune aus der Fläche abgeleitet, bei den älteren Schemen noch ein eigener Satz der Web-Apps. Erst die Trennung lässt die Schemen auseinanderhalten: müssen alle Töne als Schrift auf Weiss taugen, landen sie in jedem Schema im selben dunklen Band. MyOcto leitet die Schrift direkt aus der Fläche ab (in CIELAB abdunkeln bzw. aufhellen bis 3.5:1 bzw. 4.6:1).
 
 Regeln für bestehende und neue Schemen:
 1. **Ein Bereich im Farbkreis:** Fox warm, Budapest Violett–Magenta, Moonrise Grün–Blau, Zissou Gelb–Rot, Isle of Dogs entsättigte Erdtöne, Glut Feuer (Karmin bis Schwefelgelb), Lagune Wasser & Pflanzen (Limette bis Kobalt).
@@ -46,7 +46,7 @@ Regeln für bestehende und neue Schemen:
 3. **Abstand innerhalb:** Jedes Paar der 9 Töne liegt mindestens ΔE 20 (CIELAB, CIE76) auseinander, in Hell und Dunkel separat gerechnet.
 4. **Lesbar:** Jeder Ton erreicht mindestens 3:1 auf #FFFFFF bzw. 4.6:1 auf #1E1E1E.
 5. **Signal bleibt Signal:** Rot, Grün, Orange und Blau bleiben erkennbar, nur zum Schema hin getönt.
-6. **Signal ist kein Ton (neue Schemen):** Signal-Rot und -Orange liegen mindestens ΔE 20 von jedem der 9 Töne, sonst sieht ein Kalender oder Tag in diesem Ton aus wie eine Warnung. Bekannte Ausnahmen aus der Zeit davor: Fox teilt Orange (Kürbis), Moonrise Rot (Suzy-Rot).
+6. **Signal ist kein Ton (neue Schemen):** Signal-Rot und -Orange liegen mindestens ΔE 20 von jedem der 9 Töne, sonst sieht ein Kalender oder Tag in diesem Ton aus wie eine Warnung. Bekannte Ausnahmen aus der Zeit davor: Fox teilt Orange (Kürbis), Moonrise Rot (Suzy-Rot), Isle Rot (Rost, ΔE 2.7), nahe liegen Orange in Budapest (Messing-Gold, ΔE 9.4) und Isle (Sand, ΔE 14.0). Glut verfehlt die Regel ebenfalls: Rot und Orange liegen selbst im Feuer-Bereich (ab ΔE 7.3).
 7. **Rad:** Die 8 Glücksradfarben liegen paarweise mindestens ΔE 20 auseinander.
 
 Prüfwerte der aktuellen Schemen (min. ΔE / min. Kontrast):
@@ -62,7 +62,7 @@ Alle Schemen stehen allen Apps offen, auch als Einstellung für die Nutzer. Jede
 ## Pro App
 | App | Standardschema | Akzent (hell / dunkel) | Listenform | Icon |
 |---|---|---|---|---|
-| MySchool | Fantastic Mr. Fox | Rost-Karmin (#900B2E / #EC5E86) | karten | Oktopus, Kachel #900B2E |
+| MyOcto (Icon `school.svg`) | Fantastic Mr. Fox | Rost-Karmin (#900B2E / #EC5E86) | karten | Oktopus, Kachel #900B2E |
 | MyVoci | Moonrise Kingdom | Navy (#1E4F7A / #418ED7) | kompakt | Papagei, Kachel #1E4F7A |
 | MyMemory | Grand Budapest Hotel | Aubergine (#4A2569 / #A17BBC) | kompakt | Elefant, Kachel #4A2569 |
 | MyKahoot | The Life Aquatic | Orange, Ton 2 (#C25E00 / #EE8A2A) | kompakt | Gepard, Kachel #C25E00 |

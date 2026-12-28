@@ -32,7 +32,7 @@
   --rad-1:#7CA226; --rad-2:#17603F; --rad-3:#33A08E; --rad-4:#1E4F7A; --rad-5:#6FA8CE; --rad-6:#E4D6B4; --rad-7:#5B5FA8; --rad-8:#257F96;
 }
 [data-schema="zissou"] { /* The Life Aquatic – Gelb & Rot · Gegenpol Meerblau */
-  --akzent:#EEB400; --akzent-ink:#2B2400;
+  --akzent:#EEB400; --akzent-ink:#FFFFFF; /* weiss für die Töne; auf dem gelben Akzent dunkel, s. letzte Zeile */
   --rot:#960C09; --gruen:#3E7A2A; --orange:#C3693C; --blau:#23768C;
   --ton-1:#C21500; --ton-2:#C25E00; --ton-3:#956901; --ton-4:#4A4A10; --ton-5:#23768C; --ton-6:#1B3F5C; --ton-7:#7A2E14; --ton-8:#B24A6A; --ton-9:#1F6E5E; /* Zissou-Rot, Orange, Gold, Oliv, Meerblau, Tiefsee, Rost, Mützenrosa, Petrol */
   --flaeche-1:#FF032D; --flaeche-2:#FF8A00; --flaeche-3:#FEB700; --flaeche-4:#C2BE00; --flaeche-5:#4DA0BD; --flaeche-6:#4479FF; --flaeche-7:#C07B55; --flaeche-8:#FF8ABC; --flaeche-9:#01C495; /* Flächen (Hell = Dunkel); Schrift daraus abgeleitet oder --ton-N */
@@ -117,5 +117,5 @@
 [data-ton="7"] { --akzent: var(--ton-7); }
 [data-ton="8"] { --akzent: var(--ton-8); }
 [data-ton="9"] { --akzent: var(--ton-9); }
-/* Gelbe oder helle Akzente: dunkle Schrift */
+/* Gelber Akzent (Zissou ohne Ton): dunkle Schrift. Mit Ton gilt der Schema-Block: hell weiss, dunkel #2B2400. */
 [data-schema="zissou"]:not([data-ton]) { --akzent-ink:#2B2400; }

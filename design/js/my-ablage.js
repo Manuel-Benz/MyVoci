@@ -16,8 +16,9 @@
   'use strict';
 
   // ---------- Namen ----------
-  // Was Dateisysteme stört, wird zum Bindestrich. `fallback`, wenn nichts übrig bleibt.
-  const safeName = (title, fallback = 'Set') => String(title || '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').trim() || fallback;
+  // Was Dateisysteme stört, wird zum Bindestrich, Punkte am Anfang fallen weg (die
+  // Datei wäre versteckt und readDir überläse sie). `fallback`, wenn nichts übrig bleibt.
+  const safeName = (title, fallback = 'Set') => String(title || '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/^[\s.]+/, '').trim() || fallback;
   // Bestehende Ordner: nur das Nötigste ersetzen, sonst entstünde neben
   // `Französisch/` ein zweiter `Franzoesisch/`.
   const safeDir = (dir) => String(dir || '').split('/').filter(Boolean).map((p) => safeName(p, '-')).join('/');
@@ -27,6 +28,10 @@
   // programmieren), alles andere ausser ( ) , . ' - wird «-». Der Titel in der
   // Datei bleibt, wie er ist.
   const UMLAUT = { ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss', æ: 'ae', œ: 'oe', Æ: 'Ae', Œ: 'Oe' };
+  // Höchstens MAX_NAME Zeichen: länger als 255 samt Endung nimmt kein Dateisystem,
+  // und dann gälte der ganze Ordner als nicht erreichbar.
+  const MAX_NAME = 200;
+  const cut = (name) => (name.length > MAX_NAME ? [...name].slice(0, MAX_NAME).join('').replace(/[\s.-]+$/, '') : name);
   const plainName = (title, fallback = 'Set') => {
     const ascii = String(title || '').normalize('NFC').replace(/[äöüÄÖÜßæœÆŒ]/g, (c) => UMLAUT[c])
       .normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -34,7 +39,7 @@
       .replace(/^[\s.-]+|[\s.-]+$/g, '');
     // Ganz ohne lateinische Buchstaben (griechischer Titel) bliebe nur eine
     // Ziffer oder nichts übrig — und zwei solche Sets teilten sich eine Datei.
-    return /[A-Za-z]/.test(ascii) ? ascii : safeName(title, fallback);
+    return cut(/[A-Za-z]/.test(ascii) ? ascii : safeName(title, fallback));
   };
   // Ordnerpfad aus einer Eingabe («Neuer Ordner», Unterordner mit «/»): jeder
   // Teil nach der Namensregel, leere fallen weg. '' heisst abgebrochen.
@@ -44,8 +49,10 @@
   const dirName = (dir) => dir.split('/').pop();
   const parentDir = (dir) => (dir.includes('/') ? dir.slice(0, dir.lastIndexOf('/')) : '');
   const inside = (dir, ancestor) => dir === ancestor || dir.startsWith(ancestor + '/');
-  // Gross/Klein zählt nicht: auf macOS und Windows ist es dasselbe Verzeichnis
-  const sameFolder = (a, b) => a.toLowerCase() === b.toLowerCase();
+  // Gross/Klein zählt nicht: auf macOS und Windows ist es dasselbe Verzeichnis. Ebenso
+  // wenig, ob «ö» ein Zeichen ist (NFC) oder o + Trema (NFD, so legt es der Finder an).
+  const fold = (name) => name.normalize('NFC').toLowerCase();
+  const sameFolder = (a, b) => fold(a) === fold(b);
   const collator = new Intl.Collator('de', { numeric: true, sensitivity: 'base' }); // einmal, nicht pro Vergleich
   const collate = (a, b) => collator.compare(a, b);
   const byTitle = (a, b) => collate(a.title, b.title);
@@ -83,12 +90,12 @@
     let path = '';
     // Vergleich über den Dateinamen ohne Gross/Klein: so trifft auch «Franzoesisch»
     // (ohne Umlaut getippt) den bestehenden Ordner «Französisch»
-    const key = (n) => plainName(n, '').toLowerCase();
+    const key = (n) => fold(plainName(n, ''));
     const known = folders.map((f) => ({ f, parent: parentDir(f), key: key(dirName(f)) }));
     for (const part of String(raw || '').split('/').map((p) => p.trim()).filter(Boolean)) {
-      const plain = plainName(part, '');
-      const there = known.find((k) => k.parent === path && k.key === plain.toLowerCase());
-      const name = there ? dirName(there.f) : plain;
+      // Gibt es «Französisch» und «Franzoesisch», gilt der genau getroffene Name
+      const here = known.filter((k) => k.parent === path && k.key === key(part)).map((k) => dirName(k.f));
+      const name = here.find((n) => n === part) || here.find((n) => sameFolder(n, part)) || here[0] || plainName(part, '');
       if (!name) continue;
       path = path ? `${path}/${name}` : name;
     }
@@ -133,17 +140,19 @@
   // zwei Klassen dürfen gleiche Titel haben.
   // Der Ordner geht über safeDir, wie mirrorDir ihn auf die Platte schreibt: ein
   // alter Ordner «Kap. 1: Zellen» heisst dort «Kap. 1- Zellen» und bleibt derselbe (aus MyMemory).
-  const setPlace = (s) => `${safeDir(s.dir)}\u0001${s.title}`.toLowerCase();
+  const setPlace = (s) => fold(`${safeDir(s.dir)}\u0001${s.title}`);
   const samePlace = (a, b) => setPlace(a) === setPlace(b);
 
   // ---------- Datei: Kopf ----------
   // Fettschrift aus dem Chat, die den ganzen Text umschliesst (`**Titel**`).
   // Nur doppelte Marker: der einfache Stern ist in MyKahoot die Lösung.
-  // Auch verschachtelt (`**__Titel__**`), wie im MyKahoot-Parser.
-  const BOLD_WRAP = /^(\*\*|__)([\s\S]+)\1$/;
+  // Auch verschachtelt (`**__Titel__**`), wie im MyKahoot-Parser. Nimmt auch bei
+  // `**a** und **b**` die äusseren Sterne weg: bliebe vorne einer stehen, hielte
+  // MyKahoot die Antwort für die richtige. Lücken (`___ + 3 = ___`) sind keine Fettschrift.
+  const BOLD_WRAP = /^(?:\*\*([\s\S]+)\*\*|__((?:(?!__)[\s\S])+)__)$/;
   const stripBold = (s) => {
     let out = String(s).trim(), m;
-    while ((m = out.match(BOLD_WRAP))) out = m[2].trim();
+    while ((m = out.match(BOLD_WRAP))) out = (m[1] ?? m[2]).trim();
     return out;
   };
   // `de`/`en` aus dem, was in einer Sprache:-Zeile stehen kann («en», «Englisch»,
@@ -165,14 +174,14 @@
   // Regel (plainName) oder der früheren (safeName)? Dann zieht sie beim
   // Umbenennen mit. Ohne Gross/Klein, Umlaute in beiden Schreibweisen (NFC).
   const isAutoName = (base, title, fallback = 'Set') => {
-    const b = String(base).normalize('NFC').toLowerCase();
-    return [safeName(title, fallback), plainName(title, fallback)].some((n) => n.normalize('NFC').toLowerCase() === b);
+    const b = fold(String(base));
+    return [safeName(title, fallback), plainName(title, fallback)].some((n) => fold(n) === b);
   };
   // Titel aus «# Titel», sonst aus dem Dateinamen: ohne Endung, ohne das alte
   // KI-Präfix der App (`prefix`, z. B. /^memory_+/i für «Memory_Thema.txt»),
   // «_» wird Leerzeichen. Nur so überlebt ein Titel den Weg Export → Import.
   const titleFromFile = (text, filename, prefix) => {
-    const m = String(text).match(/^#\s+(.+)$/m);
+    const m = String(text).match(/^#[^\S\r\n]+(\S.*)$/m); // auf derselben Zeile: ein leeres «# » ist kein Titel
     if (m) return stripBold(m[1]);
     const base = String(filename || '').replace(SET_EXT, '');
     return (prefix ? base.replace(prefix, '') || base : base).replace(/_/g, ' ').trim();
@@ -278,11 +287,13 @@
     });
     const run = async (mode, act) => {
       const db = await openDb();
-      return new Promise((resolve, reject) => {
-        const req = act(db.transaction('kv', mode).objectStore('kv'));
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-      });
+      try {
+        return await new Promise((resolve, reject) => {
+          const req = act(db.transaction('kv', mode).objectStore('kv'));
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      } finally { db.close(); }
     };
     return {
       load: () => run('readonly', (kv) => kv.get('dir')).catch(() => undefined),
@@ -371,10 +382,18 @@
     const setPath = (set) => `${set.dir ? safeDir(set.dir) + '/' : ''}${fileName(set)}`;
     // Gleiche Datei: «Unité 3» und «Unite 3» landen im selben Ordner in derselben
     // Datei — mirrorDir schriebe beide dorthin, beim Nachlesen fiele eines weg.
-    const samePath = (a, b) => sameFolder(a.dir || '', b.dir || '') && fileName(a).toLowerCase() === fileName(b).toLowerCase();
+    const samePath = (a, b) => sameFolder(a.dir || '', b.dir || '') && fold(fileName(a)) === fold(fileName(b));
     const sameSlot = (a, b) => samePlace(a, b) || samePath(a, b);
     // Belegt `set` einen Platz, den schon ein anderes Set hat? (Editor, Import, Verschieben)
     const slotTaken = (sets, set, exceptId) => sets.find((s) => s.id !== exceptId && sameSlot(s, set));
+    // Jedem Set eine eigene Datei: ist der Pfad in `taken` (gefaltet) schon vergeben,
+    // weicht es auf «… (2).txt» aus (resolveSlots, fromDisk). Unverändertes bleibt dasselbe Objekt.
+    const spread = (sets, taken) => sets.map((s) => {
+      const f = fileName(s), ext = f.match(SET_EXT)[0], base = f.slice(0, -ext.length);
+      for (let i = 2; taken.has(fold(setPath(s))); i++) s = { ...s, file: `${base} (${i})${ext}` };
+      taken.add(fold(setPath(s)));
+      return s;
+    });
 
     // Liest den ganzen Ordner: Sets noch ohne id (die vergibt fromDisk). Eine
     // Datei mit gleicher Grösse und Änderungszeit wird nicht neu gelesen — der
@@ -423,29 +442,61 @@
     // der Stand, den der Ordner zuletzt sah (`mirrored`), nicht der letzte im Browser.
     const mirrorDir = async (root, prev, next) => {
       const before = new Map(prev[list].map((s) => [s.id, s]));
-      const prevFolders = allFolders(prev, list), nextFolders = allFolders(next, list);
-      for (const f of nextFolders) if (!prevFolders.includes(f)) await dirOf(root, safeDir(f), true);
+      const prevFolders = allFolders(prev, list).map(safeDir), nextFolders = allFolders(next, list).map(safeDir);
       // Verglichen wird pro Datei, nicht pro Set: weg kommt jeder alte Pfad, den
       // kein Set mehr hat, geschrieben wird, was neu ist oder sich geändert hat.
-      // Erst alles weg, dann alles hin, je nebeneinander (beim Verbinden oder
-      // Verschieben eines Ordners sind das sonst Dutzende Vorgänge nacheinander).
       // So fallen «Brüche» gelöscht + «Bruch» → «Brüche» und ein Namenstausch von
-      // selbst richtig aus, und «brüche» → «Brüche» nimmt die Schreibweise mit.
+      // selbst richtig aus.
       const nextPaths = new Set(next[list].map(setPath));
       const drops = [...new Set(prev[list].map(setPath))].filter((p) => !nextPaths.has(p));
+      const gone = prevFolders.filter((f) => !nextFolders.includes(f)).sort((a, b) => b.length - a.length); // von innen nach aussen
+      // Erst schreiben, dann löschen: scheitert das Schreiben (Platte voll), liegt die
+      // alte Datei noch da. Nur was sich bloss in der Schreibweise ändert («brüche» →
+      // «Brüche»), geht vorher weg: es ist dieselbe Datei bzw. derselbe Ordner und
+      // behielte sonst den alten Namen oder verschwände gleich wieder.
+      const stays = new Set([...nextPaths, ...nextFolders].map(fold));
+      const respelled = (p) => stays.has(fold(p));
+      const early = new Set([...drops, ...gone].filter(respelled).map(fold)); // muss danach wieder hin
       const writes = [];
       for (const s of next[list]) {
-        const old = before.get(s.id);
-        if (old === s) continue; // unverändert — spart das Serialisieren
-        const path = setPath(s), text = toFile(s);
-        if (!old || setPath(old) !== path || toFile(old) !== text) writes.push({ path, text });
+        const old = before.get(s.id), path = setPath(s), again = early.has(fold(path));
+        if (old === s && !again) continue; // unverändert — spart das Serialisieren
+        const text = toFile(s);
+        if (again || !old || setPath(old) !== path || toFile(old) !== text) writes.push({ path, text, from: old && setPath(old) });
       }
-      await Promise.all(drops.map((p) => removeFile(root, p)));
-      await Promise.all(writes.map((w) => writeFile(root, w.path, w.text)));
+      // Je nebeneinander: beim Verbinden oder Verschieben eines Ordners sind das
+      // sonst Dutzende Vorgänge nacheinander.
+      const removeAll = async (paths, dirs) => {
+        await Promise.all(paths.map((p) => removeFile(root, p)));
+        for (const f of dirs) await removeEmptyDir(root, f); // leer erst ohne Dateien
+      };
+      await removeAll(drops.filter(respelled), gone.filter(respelled));
+      for (const f of nextFolders) if (!prevFolders.includes(f) || early.has(fold(f))) await dirOf(root, f, true);
+      // Alle abwarten, auch wenn eines scheitert: sonst läse der nächste Auftrag in
+      // der Kette in noch laufende Schreibvorgänge hinein.
+      const results = await Promise.allSettled(writes.map((w) => writeFile(root, w.path, w.text)));
+      // Stehen bleibt nur die alte Datei, deren Ersatz scheiterte; alle anderen gehen
+      // auch dann weg, sonst lägen die gelungenen Sets doppelt da.
+      const keep = new Set(writes.filter((w, i) => results[i].status === 'rejected').map((w) => w.from));
+      await removeAll(drops.filter((p) => !respelled(p) && !keep.has(p)), gone.filter((f) => !respelled(f)));
+      const failed = results.find((r) => r.status === 'rejected');
+      if (failed) throw failed.reason;
       for (const s of next[list]) knownFor(root).add(s.id);
-      // Ordner erst danach und von innen nach aussen: leer ist er erst ohne Dateien
-      const gone = prevFolders.filter((f) => !nextFolders.includes(f)).sort((a, b) => b.length - a.length);
-      for (const f of gone) await removeEmptyDir(root, safeDir(f));
+    };
+
+    // Was im Browser geändert wurde, ohne dass es in den Ordner kam (vor der Freigabe,
+    // nach einem Fehler): `base` ist der Stand davor, `now` der heutige, `disk` frisch
+    // gelesen. Zurück kommt das Paar für mirrorDir, aber nur mit Sets, deren Datei
+    // seither niemand angefasst hat und deren neuer Platz im Ordner frei ist — sonst
+    // gilt der Ordner. Neue Sets fehlen hier: die behält fromDisk ohnehin.
+    const lateChanges = (base, now, disk) => {
+      const files = new Map(disk[list].map((s) => [fold(setPath(s)), toFile(s)]));
+      const after = new Map(now[list].map((s) => [s.id, s]));
+      const sets = base[list].filter((s) => {
+        const at = fold(setPath(s)), next = after.get(s.id), to = next ? fold(setPath(next)) : at;
+        return next !== s && files.get(at) === toFile(s) && (to === at || !files.has(to));
+      });
+      return [{ ...base, [list]: sets }, { ...now, [list]: sets.map((s) => after.get(s.id)).filter(Boolean) }];
     };
 
     // Vom Ordner in die Sammlung. Die id trägt alles, was an einem Set hängt
@@ -480,14 +531,14 @@
       // Dann verschoben oder umbenannt — nur für Sets, die schon einmal im Ordner
       // lagen und deren Titel auf beiden Seiten genau einmal vorkommt. Sonst
       // erbte die Datei der einen Klasse das gleichnamige Set der anderen.
-      const titleKey = (s) => s.title.toLowerCase(); // wie setPlace
+      const titleKey = (s) => fold(s.title); // wie setPlace
       const free = new Map();
       for (const s of prev[list]) if (!used.has(s.id) && wasOnDisk(s)) free.set(titleKey(s), free.has(titleKey(s)) ? null : s);
-      const want = {};
-      for (const d of first) if (!d.id) want[titleKey(d)] = (want[titleKey(d)] || 0) + 1;
+      const want = new Map();
+      for (const d of first) if (!d.id) want.set(titleKey(d), (want.get(titleKey(d)) || 0) + 1);
       const sets = first.map((d) => {
         if (d.id) return d;
-        const old = want[titleKey(d)] === 1 && free.get(titleKey(d));
+        const old = want.get(titleKey(d)) === 1 && free.get(titleKey(d));
         return old ? take(d, old) : { ...d, id: newId() };
       });
       // Bewusst nicht aus `sets`: dort steckt beim Verbinden schon das Vereinte,
@@ -495,7 +546,10 @@
       // Ohne Vereinen dasselbe Objekt wie in `next`: dann greift in mirrorDir
       // `old === s`, und das nächste Spiegeln serialisiert nichts neu.
       const onDisk = { [list]: disk[list].map((d, i) => (sets[i][items] === d[items] ? sets[i] : { ...d, id: sets[i].id })).sort(byTitle), folders: disk.folders };
-      const local = prev[list].filter((s) => !used.has(s.id) && (keepAll || !wasOnDisk(s)));
+      // Was nur im Browser liegt, weicht aus, wenn sein Dateiname im Ordner schon einem
+      // Set mit anderem Titel gehört («Unité 3»/«Unite 3»): mirrorDir überschriebe es sonst.
+      const local = spread(prev[list].filter((s) => !used.has(s.id) && (keepAll || !wasOnDisk(s))),
+        new Set(sets.map((s) => fold(setPath(s)))));
       const next = {
         ...prev,
         [list]: [...sets, ...local].sort(byTitle),
@@ -514,8 +568,8 @@
       for (const s of sets) {
         const path = setPath(s), ext = path.match(SET_EXT)[0], base = path.slice(0, -ext.length);
         let name = path;
-        for (let i = 2; used.has(name.toLowerCase()); i++) name = `${base} (${i})${ext}`;
-        used.add(name.toLowerCase());
+        for (let i = 2; used.has(fold(name)); i++) name = `${base} (${i})${ext}`;
+        used.add(fold(name));
         zip.file(name, toFile(s));
       }
       return zip.generateAsync({ type: 'blob' });
@@ -541,18 +595,11 @@
     // Alte Stände mit einer früheren Namensregel können zwei Sets haben, die
     // dieselbe Datei ergeben («Unité 3»/«Unite 3»): mirrorDir schriebe beide
     // dorthin, beim Nachlesen fiele eines weg. Einmal beim Laden aufrufen, dann
-    // bekommt das zweite einen eigenen Dateinamen («Unite 3 (2).txt») — die
-    // einzige Stelle, an der ausgewichen wird (sonst verhindert slotTaken das).
+    // bekommt das zweite einen eigenen Dateinamen («Unite 3 (2).txt»). Sonst
+    // weicht nur fromDisk aus (`spread`), alles andere verhindert slotTaken.
     const resolveSlots = (store) => {
-      const taken = new Set();
-      let changed = false;
-      const sets = store[list].map((s) => {
-        const f = fileName(s), ext = f.match(SET_EXT)[0], base = f.slice(0, -ext.length);
-        for (let i = 2; taken.has(setPath(s).toLowerCase()); i++) { s = { ...s, file: `${base} (${i})${ext}` }; changed = true; }
-        taken.add(setPath(s).toLowerCase());
-        return s;
-      });
-      return changed ? { ...store, [list]: sets } : store;
+      const sets = spread(store[list], new Set());
+      return sets.some((s, i) => s !== store[list][i]) ? { ...store, [list]: sets } : store;
     };
 
     // Sicherung: Ordner-Buchführung (`disk`, `file`) ist kein Inhalt — auf einem
@@ -570,8 +617,11 @@
       if (!data || data.app !== app || !Array.isArray(data[list])) return null;
       const next = [...store[list]];
       const byPlace = new Map(), byPath = new Map();
-      const index = (s, i) => { byPlace.set(setPlace(s), i); byPath.set(setPath(s).toLowerCase(), i); };
+      const index = (s, i) => { byPlace.set(setPlace(s), i); byPath.set(fold(setPath(s)), i); };
       next.forEach(index);
+      // Ein Ordner in anderer Schreibweise («mathe», NFD) ist der bestehende
+      const known = allFolders(store, list);
+      const home = (d) => known.find((f) => sameFolder(f, d)) || (parentDir(d) ? `${home(parentDir(d))}/${dirName(d)}` : d);
       const idMap = {};
       let count = 0;
       for (const s of data[list]) {
@@ -579,8 +629,8 @@
         // Ordner-Buchführung einer fremden Sicherung gilt hier nicht (sonst gälte das Set
         // als «lag schon im Ordner» und verschwände beim nächsten Nachlesen); den Ordner
         // so, wie mirrorDir ihn auf die Platte schriebe
-        const incoming = { ...contentOf(s), dir: safeDir(typeof s.dir === 'string' ? s.dir : '') };
-        const i = byPlace.get(setPlace(incoming)) ?? byPath.get(setPath(incoming).toLowerCase());
+        const incoming = { ...contentOf(s), dir: home(safeDir(typeof s.dir === 'string' ? s.dir : '')) };
+        const i = byPlace.get(setPlace(incoming)) ?? byPath.get(fold(setPath(incoming)));
         if (i !== undefined) {
           idMap[s.id] = next[i].id;
           const merged = merge ? merge(next[i][items], incoming[items]) : next[i][items];
@@ -594,12 +644,12 @@
         }
         count++;
       }
-      const folders = [...new Set([...store.folders, ...(Array.isArray(data.folders) ? data.folders.filter((f) => typeof f === 'string').map(safeDir).filter(Boolean) : [])])];
+      const folders = [...new Set([...store.folders, ...(Array.isArray(data.folders) ? data.folders.filter((f) => typeof f === 'string').map(safeDir).filter(Boolean).map(home) : [])])];
       return { next: { ...store, [list]: next.sort(byTitle), folders }, count, idMap };
     };
 
     return {
-      fileName, setPath, sameSlot, slotTaken, readDir, mirrorDir, fromDisk, forget, zipBlob, backupSets, backupFile, restoreBackup,
+      fileName, setPath, sameSlot, slotTaken, readDir, mirrorDir, lateChanges, fromDisk, forget, zipBlob, backupSets, backupFile, restoreBackup,
       dropAutoFile, prepareSave, resolveSlots,
       // die Ordner-Helfer, an den Listen-Schlüssel dieser Sammlung gebunden
       allFolders: (store) => allFolders(store, list),
