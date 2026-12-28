@@ -4,6 +4,16 @@ Vokabeltrainer für den Unterricht, komplett clientseitig wie MyMemory: eine
 `index.html`, kein Backend, gespeichert im Browser, geteilt per Direktlink/QR.
 Live: https://manuel-benz.github.io/MyVoci/
 
+**Stand (28.12.2026):** **Durchsicht des ganzen Codes**, 18 Fehler behoben. Die
+wichtigsten: «Ordner freigeben» warf vorher gemachte Änderungen weg, eine
+eingelesene Sicherung konnte zwei Sets dieselbe id geben, zwei Tabs überschrieben
+sich den Lernstand, eine verspätete Handschrift-Erkennung traf das nächste Wort,
+die aufgelegte Hand zog Linien, Zuordnen und Multiple Choice werteten Wörter mit
+gleicher Vorder- oder Rückseite falsch. Neuer Test `tools/test-uebung.js`. Offen:
+«ou»/«où» als eigene Wörter gelten als fast richtig, der Editor warnt beim
+Schliessen des Tabs nicht. Headless geprüft, Stift auf dem iPad und Ordner-Dialog
+in Chrome noch nicht. Tests brauchen Playwright (nicht im Repo, Pfad über `PLAYWRIGHT`).
+
 **Stand (09.12.2026):** **MyScript-Schlüssel in MyPath pro Karte**: Eingebettet
 lagen sie im Browser des Fensters, den Safari vom Speicher der App trennt; die
 automatische Erkennung war in MyPath deshalb ausgegraut. Jetzt liegen sie wie
@@ -13,9 +23,7 @@ nahm die Fläche bei Rafael keinen Finger an, weil im Speicher seiner Karte «Nu
 Stift annehmen» an war (direkt im Browser war es aus: zwei getrennte Speicher).
 Jetzt sagt die Übung es über der Fläche, sobald ein Finger kommt, solange noch
 kein Stift schrieb (`usePenSeen`: die aufgelegte Hand beim Schreiben mit dem
-Stift ist kein Fehler), und die angefangene Runde nennt «nur Stift». Die Tests
-brauchen Playwright (hier nicht installiert).
-
+Stift ist kein Fehler), und die angefangene Runde nennt «nur Stift».
 **Stand (08.12.2026):** **Runde fortsetzen**: Eine unterbrochene Runde (neu
 geladen, Fenster in MyPath geschlossen, «Beenden») steht auf der Set-Seite als
 «Angefangene Runde» und geht genau dort weiter: gleiche Einstellungen, gleiche

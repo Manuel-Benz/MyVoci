@@ -6,11 +6,7 @@
 //   node tools/test-runde.js
 // Braucht Playwright samt Chromium (PLAYWRIGHT=<Pfad zum Paket>, falls nicht
 // installiert) und Internet (React, Babel, Tailwind kommen vom CDN).
-const path = require('path');
-const { spawn } = require('child_process');
 const { chromium } = require(process.env.PLAYWRIGHT || 'playwright');
-const PORT = 8772;
-const base = `http://127.0.0.1:${PORT}/`;
 const results = [];
 const check = (ok, msg) => { results.push(!!ok); console.log(`${ok ? '✅' : '❌'} ${msg}`); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -31,10 +27,7 @@ const STORE = {
 const OPTS = { mode: 'write', input: 'write', forms: false, dir: 'ab', sel: 'all', range: false, order: 'file', level: 'normal', hints: true, copy: false, exam: false, timer: 0 };
 
 (async () => {
-  const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'],
-    { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
-  process.on('exit', () => server.kill());
-  for (let i = 0; i < 100; i++) { try { await fetch(base); break; } catch { await wait(50); } }
+  const base = await require('./server.js')();
   const browser = await chromium.launch();
   const page = await browser.newPage();
   const errors = [];

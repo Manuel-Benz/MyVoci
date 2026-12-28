@@ -1483,7 +1483,7 @@
       "---",
       "F: gehen",
       "A: aller / marcher",
-      "S: Je vais à l'école à pied.",
+      "S: Je *vais* à l'école à pied.",
       "---",
       "",
       "TITEL (die Zeile «# …»):",
@@ -1608,7 +1608,7 @@
       "F: gehen",
       "A: to go / to walk",
       "S: I walk to school.",
-      "H: irregular: went, gone",
+      "HA: irregular: went, gone",
       "---",
       "",
       "TITLE (the line «# …»):",
@@ -2110,8 +2110,9 @@
     };
 
     // «Sprachen: de → fr» / «Languages: German - French» / «de, fr»
+    // `[^\S\r\n]*` statt `\s*`: eine leere Zeile «Fach:» nähme sonst die nächste als Wert
     const langsInFile = (text) => {
-      const m = text.match(/^(?:sprachen|languages)\s*:\s*(.+)$/im);
+      const m = text.match(/^(?:sprachen|languages)[^\S\r\n]*:[^\S\r\n]*(\S.*)$/im);
       if (!m) return undefined;
       const parts = m[1].split(/\s*(?:→|->|=>|—|–|-|,|;|>|\/)\s*/).map(langCode).filter(Boolean);
       return parts.length >= 2 ? [parts[0], parts[1]] : undefined;
@@ -2120,7 +2121,7 @@
     // «Fach: Biologie»: ein Set ohne Fremdsprache (Fachbegriffe) wird nach dem
     // Fach abgelegt statt nach der Sprache (s. autoDir).
     const subjectInFile = (text) => {
-      const m = text.match(/^(?:fach|subject)\s*:\s*(.+)$/im);
+      const m = text.match(/^(?:fach|subject)[^\S\r\n]*:[^\S\r\n]*(\S.*)$/im);
       return m ? m[1].trim().slice(0, 60) || undefined : undefined;
     };
 
@@ -2177,7 +2178,7 @@
     // ---------- Ordner (wie MyMemory) ----------
     // byTitle aus dem Modul (natürlich sortiert: «Lektion 2» vor «Lektion 10»):
     // fromDisk sortiert genauso, sonst sähe jedes Nachlesen eine andere Reihenfolge.
-    const { dirName, parentDir, inside, byTitle, samePlace, allFolders, remapDir } = MyAblage;
+    const { dirName, parentDir, inside, byTitle, allFolders, remapDir } = MyAblage;
     const OPEN_KEY = 'myvoci_open_dirs';
     // Die Beispiele bleiben für neue Nutzer der Einstieg; wer eigene Sets hat,
     // blendet sie hier aus (Gerät für Gerät, wie die Sprache).
@@ -2247,7 +2248,7 @@
       // steht erst weiter unten.
       merge: (fromFile, fromBrowser) => mergeWords(fromFile, fromBrowser),
     });
-    const { fileName, sameSlot, slotTaken, readDir, mirrorDir, fromDisk } = ablage;
+    const { fileName, sameSlot, slotTaken, readDir, mirrorDir, lateChanges, fromDisk } = ablage;
 
     // ---------- Lernstand ----------
     // Pro Set und Wort: richtig/falsch-Zähler, Stufe 1–5 (`box`), letzter Versuch,
@@ -2350,7 +2351,7 @@
       writeLocal(LANG_KEY, id);
       applyLang(id);
       if (langFromHash()) {
-        try { history.replaceState(null, '', location.pathname + location.search + withLang('#' + routePart())); } catch {}
+        try { history.replaceState(null, '', location.pathname + location.search + withLang('#' + hashParts().filter((x) => !x.startsWith('l=')).join('&'))); } catch {}
       }
     };
     const toHash = (set) => withLang(demoById(set.id) ? '#demo=' + set.id : '#local=' + set.id, set.lang);
@@ -2393,6 +2394,9 @@
       try { history.replaceState(null, '', location.pathname + location.search + (rest.length ? '#' + rest.join('&') : '')); } catch {}
     };
     takeKeysFromHash();
+    // Auch bei offener App (nur das Fragment ändert sich) — angehängt vor dem
+    // Listener der App, damit der die Adresse schon ohne Schlüssel liest
+    window.addEventListener('hashchange', takeKeysFromHash);
 
     const shuffleArray = (array) => {
       const out = [...array];
@@ -3316,7 +3320,8 @@
     // Die zwei MyScript-Schlüssel. Stehen in den Einstellungen jeder Seite,
     // von der aus geübt wird — der Hinweis unter der Moduswahl zeigt dorthin,
     // und wer über einen geteilten Link kommt, sieht die Übersicht nie.
-    // Geschrieben wird beim Verlassen des Feldes, nicht bei jedem Zeichen.
+    // Geschrieben wird beim Verlassen des Feldes, nicht bei jedem Zeichen, und
+    // beim Abbauen: schliesst das Kästchen (Klick daneben, Esc), kommt kein `blur`.
     const MyScriptKeys = ({ onSaved }) => {
       const [keys, setKeys] = useState(() => readLocal(MYSCRIPT_KEY, null) || { app: '', hmac: '' });
       const [qr, setQr] = useState(false);
@@ -3324,13 +3329,22 @@
       const [showToast, toastNode] = useToast();
       const filled = !!(keys.app.trim() && keys.hmac.trim());
       const link = filled ? keysLink({ app: keys.app.trim(), hmac: keys.hmac.trim() }) : '';
+      const unsaved = useRef(null);
+      const save = () => {
+        if (!unsaved.current) return;
+        const { app, hmac } = unsaved.current;
+        unsaved.current = null;
+        writeLocal(MYSCRIPT_KEY, { app: app.trim(), hmac: hmac.trim() });
+        onSaved && onSaved();
+      };
+      useEffect(() => save, []);
       const copy = async () => showToast(t((await copyLater(() => link)) ? 'linkCopied' : 'copyFailed'));
       const field = (part, label) => (
         <label className="block">
           <span className={LABEL}>{label}</span>
           <input type="text" value={keys[part]} autoCapitalize="none" autoCorrect="off" spellCheck={false}
-            onChange={(e) => setKeys({ ...keys, [part]: e.target.value })}
-            onBlur={() => { writeLocal(MYSCRIPT_KEY, { app: keys.app.trim(), hmac: keys.hmac.trim() }); onSaved && onSaved(); }}
+            onChange={(e) => { unsaved.current = { ...keys, [part]: e.target.value }; setKeys(unsaved.current); }}
+            onBlur={save}
             className={`w-full mt-1 ${INPUT}`} />
         </label>
       );
@@ -3566,7 +3580,12 @@
       const foldersRef = useRef(folders);
       foldersRef.current = folders;
       // Schlüssel per Weitergabe-Link gekommen (s. takeKeysFromHash): einmal sagen
-      useEffect(() => { if (keysArrived) { keysArrived = false; showToast(t('myscriptTaken')); } }, []);
+      useEffect(() => {
+        const tell = () => { if (keysArrived && !getRoute()) { keysArrived = false; showToast(t('myscriptTaken')); } };
+        tell();
+        window.addEventListener('hashchange', tell); // Link bei offener Übersicht geöffnet
+        return () => window.removeEventListener('hashchange', tell);
+      }, []);
       // In der App gescannt (s. Scanner): Schlüssel gleich übernehmen, ein Set
       // über seine Route öffnen — der Rest läuft wie bei einem geöffneten Link.
       const [scan, setScan] = useState(false);
@@ -4091,7 +4110,9 @@
         // Nur im selben Ordner: seit die Sets in Ordnern liegen, tragen zwei
         // Kinder gut denselben Set-Titel — global geprüft liess sich so ein
         // Set gar nicht mehr speichern.
-        if (slotTaken(sets, { dir, title: name }, set.id)) return setError(t('errTitleTaken'));
+        // Samt `file`: eine von Hand benannte Datei behält ihren Namen und träfe
+        // im neuen Ordner sonst auf eine gleichnamige.
+        if (slotTaken(sets, ablage.dropAutoFile(set, { ...set, dir, title: name }), set.id)) return setError(t('errTitleTaken'));
         if (!clean.length) return setError(t('errNoWord'));
         if (clean.some((w) => !w.a || !w.b)) return setError(t('errHalfWord'));
         onSave({ ...set, title: name, dir, words: clean, lang: lang || undefined, ...head });
@@ -4842,12 +4863,14 @@
     const otherSolutions = (words, item, solution) => words.map((w) => (item.dir === 'ab' ? w.b : w.a)).filter((s) => s !== solution);
     const solutionOf = (item) => (item.dir === 'ab' ? item.word.b : item.word.a);
     const langOf = (set, item, side) => set.langs && set.langs[(item.dir === 'ab') === (side === 'prompt') ? 0 : 1];
-    // Drei Ablenker aus demselben Set, gleiche Seite, nie die Lösung selbst.
+    // Drei Ablenker aus demselben Set, gleiche Seite, nie die Lösung selbst und
+    // nie die eines Worts mit derselben Frage (die Bank: la banque, le banc).
     // Bei Formen zuerst aus derselben Tabelle (`src`): «amas» gegen «amat»
     // prüft die Endung, «amas» gegen «rosarum» nichts.
     const distractors = (set, item, n = 3) => {
       const side = item.dir === 'ab' ? 'b' : 'a';
-      const from = (ws) => shuffleArray([...new Set(ws.map((w) => w[side]).filter((x) => x !== solutionOf(item)))]);
+      const right = new Set([solutionOf(item), ...set.words.filter((w) => promptOf({ word: w, dir: item.dir }) === promptOf(item)).map((w) => w[side])]);
+      const from = (ws) => shuffleArray([...new Set(ws.map((w) => w[side]).filter((x) => !right.has(x)))]);
       const src = item.word.src;
       const near = src == null ? [] : from(set.words.filter((w) => w.src === src));
       return [...new Set([...near, ...from(set.words)])].slice(0, n);
@@ -4969,7 +4992,7 @@
     const Sketch = ({ penOnly, clearKey, tool, onFinger }) => {
       const canvasRef = useRef(null);
       const sawPointer = usePenSeen(onFinger);
-      const drawing = useRef(false);
+      const active = useRef(null); // der Zeiger, der gerade schreibt: { id, pen }
       const last = useRef(null);
       useEffect(() => {
         const c = canvasRef.current;
@@ -4984,7 +5007,7 @@
           c.width = w; c.height = h;
           const ctx = c.getContext('2d');
           ctx.scale(dpr, dpr);
-          ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#1e3a8a';
+          ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = ctx.fillStyle = '#1e3a8a';
           if (old) ctx.drawImage(old, 0, 0, c.clientWidth, c.clientHeight);
         };
         resize();
@@ -5006,16 +5029,21 @@
       const down = (e) => {
         if (penOnly) { sawPointer(e); if (e.pointerType !== 'pen') return; }
         e.preventDefault();
-        drawing.current = true;
-        last.current = pos(e);
+        // Ein Zeiger aufs Mal: die aufgelegte Hand zöge sonst Linien quer über
+        // die Fläche. Nur der Stift darf übernehmen (die Hand liegt oft zuerst).
+        const pen = e.pointerType === 'pen';
+        if (active.current && active.current.id !== e.pointerId && (active.current.pen || !pen)) return;
+        active.current = { id: e.pointerId, pen };
+        const [x, y] = last.current = pos(e);
         const ctx = canvasRef.current.getContext('2d');
         const erase = tool === 'erase';
         ctx.globalCompositeOperation = erase ? 'destination-out' : 'source-over';
         ctx.lineWidth = erase ? ERASER_WIDTH : PEN_WIDTH;
+        ctx.beginPath(); ctx.arc(x, y, ctx.lineWidth / 2, 0, 2 * Math.PI); ctx.fill(); // Tippen ist ein Punkt (i, ä)
         try { canvasRef.current.setPointerCapture(e.pointerId); } catch {}
       };
       const move = (e) => {
-        if (!drawing.current) return;
+        if (active.current?.id !== e.pointerId) return;
         const ctx = canvasRef.current.getContext('2d');
         // Zwischenpunkte, die der Browser gebündelt hat, mitzeichnen — sonst wird schnelle Schrift eckig
         const events = e.nativeEvent.getCoalescedEvents ? e.nativeEvent.getCoalescedEvents() : [e];
@@ -5028,12 +5056,13 @@
       // Kein onPointerLeave: mit gefangenem Zeiger darf man über den Rand
       // hinausschreiben und zurückkommen, ohne dass der Strich abreisst.
       const up = (e) => {
-        drawing.current = false;
+        if (active.current?.id !== e.pointerId) return;
+        active.current = null;
         try { canvasRef.current.releasePointerCapture(e.pointerId); } catch {}
       };
       return (
         <canvas ref={canvasRef} className={`${PAD_FRAME} touch-none cursor-crosshair`} style={PAD_LINE}
-          onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onContextMenu={(e) => e.preventDefault()} />
+          onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onContextMenu={(e) => e.preventDefault()} />
       );
     };
 
@@ -5061,7 +5090,7 @@
             // Vor dem Aufbau nochmals prüfen: `Canvas.load` zerstört die
             // vorige Fläche, ein verspäteter Auftrag risse die aktuelle ab.
             if (gone) return;
-            padRef.current = await iink.Canvas.load(rootRef.current, 'INK_V2', {
+            const pad = await iink.Canvas.load(rootRef.current, 'INK_V2', {
               configuration: {
                 server: { scheme: 'https', host: 'cloud.myscript.com', applicationKey: keys.app, hmacKey: keys.hmac },
                 recognition: { type: 'TEXT', lang, text: { mimeTypes: ['text/plain'] } },
@@ -5071,13 +5100,16 @@
                 ui: { showConnectionState: false },
               },
             });
+            // Während des Ladens verlassen: das Aufräumen unten lief schon
+            if (gone) { pad.destroy(); return; }
+            padRef.current = pad;
             // Der Radierer von iink schickt beim Absetzen `removeStrokes`, und
             // das fragt den Server — eine abrechenbare Anfrage pro Radierstrich,
             // am `DEMAND` vorbei. Dazu ruft er `Iterator.toArray` auf, das
             // Safari erst ab 18.4 kennt. Also das Ende selber machen: Striche
             // nur aus Modell und Bild nehmen, erkannt wird beim «Prüfen».
             // Muss vor dem Umschalten stehen, `attach` bindet `end`.
-            const pad = padRef.current, eraser = pad.eraser;
+            const eraser = pad.eraser;
             // Fehlt eine der Interna (anderes iink), bleibt der Radierer
             // unberührt und wird ausgeblendet: lieber kein Radierer als eine
             // Anfrage pro Strich.
@@ -5179,8 +5211,10 @@
       const scored = useRef(-1); // welche Stelle der Warteschlange schon verbucht ist
       // Runde verlassen: eine Antwort, die erst danach ankommt (Erkennung von
       // Handschrift oder Sprache), zählt nicht mehr und merkt nichts mehr
+      // (`late`, auch wenn inzwischen das nächste Wort dran ist). Das Mikrofon geht zu.
       const gone = useRef(false);
-      useEffect(() => () => { gone.current = true; }, []);
+      useEffect(() => () => { gone.current = true; if (stopRec) stopRec(); }, []);
+      const late = () => gone.current || latest.current.pos !== pos;
       // Fortgesetzt: die Unterbrechung selbst war ein Verlassen
       const leaves = useRef(resume ? resume.leaves + 1 : 0); // Prüfung: wie oft Vollbild/App verlassen
       const watched = useRef(!!resume && resume.watched); // war das Vollbild je aktiv? Sonst überwacht niemand
@@ -5248,7 +5282,11 @@
         };
       }, []);
       // Hören: das Wort kommt von selbst, sobald die Aufgabe da ist
-      useEffect(() => { if (mode === 'listen' && item) setTimeout(() => speak(task.spoken, answerLang), 300); }, [pos]);
+      useEffect(() => {
+        if (mode !== 'listen' || !item) return;
+        const id = setTimeout(() => speak(task.spoken, answerLang), 300);
+        return () => clearTimeout(id);
+      }, [pos]);
       // Das Bild des nächsten Worts schon laden, sonst wartet die Karte beim Weiterschalten darauf
       useEffect(() => {
         const n = queue[pos + 1];
@@ -5292,7 +5330,7 @@
         return { nextLog, nextQueue };
       };
       const settle = (r, typed) => {
-        if (gone.current) return;
+        if (late()) return;
         const { nextLog, nextQueue } = finish(r.status !== 'wrong', typed, r.solution);
         if (exam) { next(nextQueue, nextLog); return; } // keine Rückmeldung, gleich weiter
         setResult(r);
@@ -5344,13 +5382,14 @@
         setInkNote('');
         try {
           const out = await padRef.current.export(['text/plain']);
+          if (late()) return; // aufgedeckt und weiter, bevor die Antwort kam
           const typed = ((out && out['text/plain']) || '').trim();
           if (!typed) { setInkNote(t('inkEmpty')); return; }
           setInkText(typed);
           // Liste ganz verlangt: jeder Punkt auf eine eigene Zeile
           settle(grade(typed), shown(typed));
-        } catch { setInkNote(t('inkFail')); }
-        finally { inkAsking.current = false; setInkBusy(false); }
+        } catch { if (!late()) setInkNote(t('inkFail')); }
+        finally { if (!late()) { inkAsking.current = false; setInkBusy(false); } }
       };
       const checkCopy = () => {
         if (checkAnswer(copyInput, result.solution, { level: 'strict' }).status === 'wrong') { setCopyMiss(true); return; }
@@ -5394,6 +5433,7 @@
         setHeard('');
         setInkText('');
         inkAsking.current = false;
+        setInkBusy(false);
         clearPad();
       };
       // Enter wird nur abgefangen, wo es wirklich etwas auslöst. Sonst nähme
@@ -5449,7 +5489,7 @@
       // vom Moment des Stellens. Was schon dasteht, wird noch gewertet.
       // In der Pause aus MyPath steht er still und läuft danach mit dem Rest
       // weiter (`left`, pro Stelle der Warteschlange).
-      latest.current = { input, built, grade, parsed };
+      latest.current = { pos, input, built, grade, parsed };
       const left = useRef({ pos: -1, ms: 0 });
       useEffect(() => {
         if (!timed || phase !== 'ask' || !item || halted) return;
@@ -5813,15 +5853,21 @@
 
       const pickRight = (w) => {
         if (!left || flash || matched.includes(w)) return;
-        // Verglichen wird die Übersetzung, nicht das Objekt: zwei Wörter mit
-        // derselben Rückseite (Synonyme) sind sonst nicht lösbar.
-        if (w === left || w.b === left.b) {
-          const ok = !errored.includes(w);
+        // Verglichen wird der Text, nicht das Objekt: zwei Wörter mit derselben
+        // Rückseite (gehen, laufen: aller) oder derselben Vorderseite (die Bank:
+        // la banque, le banc) sind sonst nicht lösbar. Gewertet wird bei gleicher
+        // Rückseite das links gewählte Wort; die gleichen Kacheln rechts tauschen
+        // den Platz, damit die angetippte grün wird.
+        const hit = w === left || w.a === left.a ? w : w.b === left.b ? left : null;
+        if (hit) {
+          const ok = !errored.includes(hit);
           window.mySpeicher?.versuch?.(ok);
-          onResult(w, ok);
-          const nextLog = [...log, { item: { word: w, dir: 'ab' }, ok }];
+          onResult(hit, ok);
+          const nextLog = [...log, { item: { word: hit, dir: 'ab' }, ok }];
           setLog(nextLog);
-          const nextMatched = [...matched, w];
+          const placed = hit === w ? right : right.map((x) => (x === w ? hit : x === hit ? w : x));
+          setRight(placed);
+          const nextMatched = [...matched, hit];
           setMatched(nextMatched);
           setLeft(null);
           if (nextMatched.length === group.length) {
@@ -5838,7 +5884,7 @@
               setMatched([]);
               setErrored([]);
             }, 500);
-          } else store({ matched: nextMatched, log: nextLog });
+          } else store({ right: placed, matched: nextMatched, log: nextLog });
         } else {
           if (!errored.includes(left)) {
             const nextErrored = [...errored, left];
@@ -6291,15 +6337,36 @@
       // Nachlesen darf nicht in ein halb geschriebenes Set hineinlesen.
       const [enqueue] = useState(() => MyAblage.queue((e) => {
         console.error(e);
-        if (wanted.current) setDir((d) => ({ ...d, status: 'error' })); // nach dem Trennen schweigen
+        // Nach dem Trennen schweigen. Der Ordner gehört dazu: scheitert schon das
+        // erste Lesen, kannte ihn sonst weder die Meldung noch «Neu laden».
+        if (wanted.current) setDir({ handle: wanted.current, status: 'error' });
       }));
-      const takeDisk = (handle, keepAll) => {
+      // Ausdrücklich verbunden, aber noch nie fertig gelesen: scheitert das erste
+      // Lesen, muss auch «Neu laden» alles mitnehmen, sonst fielen Sets mit
+      // `disk` aus einem früheren Ordner aus der Liste.
+      const joining = useRef(false);
+      const takeDisk = (handle, connect) => {
         wanted.current = handle;
+        if (connect) joining.current = true;
         return enqueue(async () => {
-          const disk = await readDir(handle);
+          const keepAll = joining.current;
+          const seen = storeRef.current, base = mirrored.current;
+          let disk = await readDir(handle);
           if (wanted.current !== handle) return;
+          // Zuerst nachtragen, was der Ordner noch nicht hat: sonst nähme das
+          // Freigeben oder «Neu laden» die Änderungen im Browser zurück
+          if (!keepAll && base && base !== seen) {
+            await mirrorDir(handle, ...lateChanges(base, seen, disk));
+            if (wanted.current !== handle) return;
+            mirrored.current = seen;
+            disk = await readDir(handle);
+            if (wanted.current !== handle) return;
+          }
+          // Während des Lesens geändert: der Plattenstand ist veraltet, nochmals lesen
+          if (storeRef.current !== seen) { takeDisk(handle, false); return; }
           const { next, onDisk } = fromDisk(storeRef.current, disk, keepAll, handle);
           mirrored.current = onDisk;
+          joining.current = false;
           // Der Fokus-Effekt liest bei jedem Fenster-Wechsel nach; hat sich im
           // Ordner nichts getan, sollen weder localStorage noch die Liste
           // etwas davon merken.
@@ -6311,6 +6378,7 @@
         if (!dirSupported) return;
         loadDirHandle().then(async (handle) => {
           if (!handle) return;
+          mirrored.current = storeRef.current; // ab hier zählt jede Änderung als «fehlt im Ordner»
           const perm = await handle.queryPermission({ mode: 'readwrite' });
           if (perm === 'granted') takeDisk(handle, false); else setDir({ handle, status: 'prompt' });
         });
@@ -6327,6 +6395,20 @@
           try { await mirrorDir(dir.handle, base, store); } catch (e) { mirrored.current = base; throw e; }
         });
       }, [store, dir]);
+      // Ein zweiter Tab hat geschrieben: übernehmen, sonst überschriebe die nächste
+      // Antwort hier seinen Lernstand mit dem alten. In den Ordner schreibt der andere.
+      useEffect(() => {
+        const onStorage = (e) => {
+          if (e.key === PROGRESS_KEY) setProgress(loadProgress());
+          if (e.key !== STORAGE_KEY) return;
+          const next = loadStore();
+          if (dir.status === 'ok' && mirrored.current === storeRef.current) mirrored.current = next;
+          storeRef.current = next;
+          setStore(next);
+        };
+        window.addEventListener('storage', onStorage);
+        return () => window.removeEventListener('storage', onStorage);
+      }, [dir.status]);
       // Im Finder abgelegte oder gelöschte Dateien erscheinen beim Wechsel
       // zurück ins Fenster — MyKahoot liest seine Quizzes ebenso live.
       useEffect(() => {
@@ -6349,13 +6431,13 @@
           if ((await dir.handle.requestPermission({ mode: 'readwrite' })) === 'granted') takeDisk(dir.handle, false);
         } catch { setDir((d) => ({ ...d, status: 'error' })); }
       };
-      const disconnectDir = () => { if (dir.handle) ablage.forget(dir.handle); wanted.current = null; saveDirHandle(null); mirrored.current = null; setDir({ handle: null, status: 'none' }); };
+      const disconnectDir = () => { if (dir.handle) ablage.forget(dir.handle); wanted.current = null; joining.current = false; saveDirHandle(null); mirrored.current = null; setDir({ handle: null, status: 'none' }); };
       const dirApi = {
         status: dir.status, name: dir.handle ? dir.handle.name : '',
         connect: connectDir, reconnect: reconnectDir, disconnect: disconnectDir, refresh: () => takeDisk(dir.handle, false),
       };
       const insertSet = (prev, set, dropBy) => ({ ...prev, sets: [...prev.sets.filter(dropBy), set].sort(byTitle) });
-      // Dasselbe Set = gleicher Ort (s. samePlace). Nur über den Titel
+      // Dasselbe Set = gleicher Platz (s. sameSlot). Nur über den Titel
       // ersetzte ein Import das gleichnamige Set eines anderen Kindes.
       const importSet = (set) => updateStore((prev) => {
         const old = prev.sets.find((s) => sameSlot(s, set));
@@ -6374,27 +6456,14 @@
           let data;
           try { data = JSON.parse(text); } catch { return null; }
           if (!data || data.app !== 'myvoci' || !Array.isArray(data.sets)) return null;
-          if (!Array.isArray(data.folders)) data.folders = [];
           if (!data.progress || typeof data.progress !== 'object') data.progress = {};
-          const idMap = {};
-          updateStore((prev) => {
-            let next = { ...prev, folders: [...new Set([...prev.folders, ...(data.folders || [])])] };
-            for (let s of data.sets) {
-              if (!s || typeof s.title !== 'string' || !Array.isArray(s.words)) continue;
-              s = { ...s, dir: typeof s.dir === 'string' ? s.dir : '', words: s.words.filter((w) => w && typeof w.a === 'string' && typeof w.b === 'string') };
-              if (!s.words.length) continue;
-              const old = next.sets.find((x) => samePlace(x, s));
-              // «Ergänzt, was fehlt» — genau das, was der Hilfetext verspricht:
-              // vorhandene Wörter bleiben in ihrer Reihenfolge stehen, neue
-              // kommen hinten dazu. Sonst warf eine ältere Sicherung die Arbeit
-              // seit dem Herunterladen weg.
-              const mergedWords = old ? mergeWords(old.words, s.words) : s.words;
-              const merged = old ? { ...old, ...s, words: mergedWords, id: old.id } : { ...s, id: s.id || newId() };
-              idMap[s.id] = merged.id;
-              next = insertSet(next, merged, (x) => !samePlace(x, s));
-            }
-            return next;
-          });
+          // Ergänzt, was fehlt, und ersetzt nichts (my-ablage.js); hier nur
+          // brauchbare Wörter durchlassen
+          const usable = (w) => w && typeof w.a === 'string' && typeof w.b === 'string';
+          const { next, idMap } = ablage.restoreBackup(storeRef.current, { ...data, sets: data.sets.map((s) => (s && {
+            ...s, words: (Array.isArray(s.words) ? s.words : []).filter(usable).map((w) => cleanWord({ ...w, s: Array.isArray(w.s) ? w.s : [] })),
+          })) }, 'myvoci');
+          commit(next);
           updateProgress((prev) => {
             const next = { ...prev };
             for (const [key, words] of Object.entries(data.progress || {})) {

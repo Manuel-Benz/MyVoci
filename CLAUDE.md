@@ -15,7 +15,11 @@ Sprache im Code, in Kommentaren und in Commits: **Deutsch**.
 python3 -m http.server   # lokal testen, dann http://localhost:8000
 node tools/test-ordner.js   # Ordner-Weg headless (nach jedem sync.sh voci; braucht Playwright, PLAYWRIGHT=<Pfad>)
 node tools/test-runde.js    # «Runde fortsetzen» und Pause aus MyPath headless (nach Änderungen an den Runden)
+node tools/test-uebung.js   # Handschrift, Zuordnen, Sicherung, Schlüssel, zwei Tabs headless (iink nachgestellt)
 ```
+Die Tests holen sich über `tools/server.js` einen freien Port: Mit festen Ports
+antwortete der Server eines gleichzeitig laufenden Tests aus MyMemory oder
+MyTafelfussball, geprüft wurde dann die fremde App.
 Datei direkt im Browser öffnen geht nicht (Clipboard, `fetch`).
 
 ## Aufbau der index.html
@@ -248,7 +252,9 @@ Regeln in `design/ABLAGE.md` — beides aus `~/MySuite` (`sync.sh voci`), nie hi
 Modul: Ordner-Aktionen samt Wächtern (`newFolderPath`, `renameFolderTarget`,
 `moveFolderTarget`: Vorgabe unverändert tut nichts, belegtes Ziel = `false`),
 `prepareSave` (neue id, Datei zieht beim Umbenennen mit), `resolveSlots` beim Laden
-und welche Sets `mirrorDir` geschrieben hat (`fromDisk(…, handle)`, `forget` beim Trennen). Die
+welche Sets `mirrorDir` geschrieben hat (`fromDisk(…, handle)`, `forget` beim Trennen),
+`lateChanges` und das Einlesen der Sicherung (`restoreBackup`: ergänzt nur, der
+Lernstand zieht über `idMap` mit; die App lässt vorher nur brauchbare Wörter durch). Die
 Begründungen unten gelten weiter, der Code dazu steht jetzt dort.
 
 **Ordner auf der Platte** (wie `quizzes/` in MyKahoot, Abschnitt «Ordner auf
@@ -260,7 +266,10 @@ Ordner+Titel um (daran hängt der Lernstand) und liefert `onDisk` mit,
 `mirrorDir` schreibt nur die Differenz (Diff über die id, Vergleich von Pfad
 und Dateiinhalt). Beim Verbinden (`keepLocal`) bleiben Sets, die nur im
 Browser liegen, und wandern in den Ordner; beim Start und beim Fenster-Fokus
-gilt der Ordner allein. `file` am Set merkt den echten Dateinamen, damit eine
+gilt der Ordner allein. Ausnahme: Was im Browser geändert wurde, bevor der Ordner
+freigegeben war oder nachdem das Schreiben scheiterte, trägt `takeDisk` zuerst nach
+(`lateChanges`, darum steht `mirrored` schon ab dem Start). Hat sich die Datei
+inzwischen auch geändert, gilt der Ordner. `file` am Set merkt den echten Dateinamen, damit eine
 von Hand angelegte `Fremd.txt` nach einer Umbenennung nicht als Waise
 liegen bleibt. Safari/iPad: kein Ordner, dort bleibt die Sicherung als Datei.
 
@@ -788,6 +797,17 @@ Rahmen keine Kamera). `GAME_API` ist dafür 2: das Spiel braucht `paused` und
   Auftrag, der erst nach dem Trennen fertig wird, erkennt sich daran als
   überholt: er lässt Store und Status in Ruhe, und `enqueue` schweigt mit
   seiner Fehlermeldung, statt einen Streifen ohne Ordnernamen zu zeigen.
+- **Scheitert das erste Lesen nach dem Verbinden, bleibt `joining` stehen:** Auch
+  «Neu laden» liest dann mit `keepAll`, sonst fielen Sets mit `disk` aus einem
+  früheren Ordner aus der Liste.
+- **Ein zweiter Tab** meldet sich über `storage`: Store und Lernstand werden
+  übernommen, sonst überschriebe die nächste Antwort den Lernstand des anderen. In
+  den Ordner schreibt nur der Tab, der geändert hat.
+- **Antworten aus dem Netz können zu spät kommen** (Handschrift, Sprache): `late()`
+  in `Practice` vergleicht die Stelle beim Abschicken mit der heutigen. Sonst
+  stand die Lösung schon beim nächsten Wort, das damit übersprungen war.
+- **`Sketch` hört nur auf einen Zeiger** (`active`), der Stift darf ihn der Hand
+  abnehmen. Sonst zieht die aufgelegte Hand Linien quer über die Fläche.
 - **Der Fokus liest nach, ändert aber nichts, wenn nichts anders ist.**
   `takeDisk` vergleicht das Ergebnis mit dem Stand und ruft `commit` nur bei
   Unterschied; `setDir` behält sein Objekt. Sonst rendert jeder

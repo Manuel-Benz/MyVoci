@@ -30,7 +30,7 @@ H: f.
 ---
 F: gehen
 A: aller / marcher
-S: Je vais à l'école à pied.
+S: Je *vais* à l'école à pied.
 ---
 ```
 

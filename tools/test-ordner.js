@@ -5,21 +5,14 @@
 //   node tools/test-ordner.js
 // Braucht Playwright samt Chromium (PLAYWRIGHT=<Pfad zum Paket>, falls nicht
 // installiert) und Internet (React, Babel, Tailwind kommen vom CDN).
-const path = require('path');
-const { spawn } = require('child_process');
 const { chromium } = require(process.env.PLAYWRIGHT || 'playwright');
 const A = require('../design/js/my-ablage.js');
-const PORT = 8771;
-const base = `http://127.0.0.1:${PORT}/`;
 const results = [];
 const check = (ok, msg) => { results.push(ok); console.log(`${ok ? '✅' : '❌'} ${msg}`); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
-  const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'],
-    { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
-  process.on('exit', () => server.kill());
-  for (let i = 0; i < 100; i++) { try { await fetch(base); break; } catch { await wait(50); } }
+  const base = await require('./server.js')();
   const browser = await chromium.launch();
   const page = await browser.newPage();
   const errors = [];
@@ -175,6 +168,93 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await dropFile('body', 'Fenster.txt', 'F: grün\nA: vert\n---\n');
   await page.locator('#create .vorschau').waitFor();
   check(await title.inputValue() === 'Fenster' && (await box.inputValue()).includes('F: grün'), 'Datei aufs Fenster gezogen: Kasten geht auf, Titel aus dem Dateinamen');
+
+  // ---- Freigabe fehlt noch (Chrome fragt nach einem Neustart): was bis dahin im
+  // Browser geändert wird, kommt mit «Ordner freigeben» in den Ordner ----
+  const write = (p, text) => page.evaluate(async ([p, text]) => {
+    const w = await (await (await navigator.storage.getDirectory()).getFileHandle(p, { create: true })).createWritable();
+    await w.write(text);
+    await w.close();
+  }, [p, text]);
+  const gone = (p) => readFile(p).then(() => false, () => true);
+  const voci = (title, b) => `# ${title}\nSprachen: de → fr\n\nF: rot\nA: ${b}\n---\n`;
+  for (const n of ['Alpha', 'Beta', 'Gamma', 'Delta']) await write(`${n}.txt`, voci(n, 'rouge'));
+  await page.goto('about:blank');
+  await page.goto(base);
+  await storeHas('Delta');
+  // Knopf «Freigeben» nachstellen: OPFS kennt keine Rückfrage
+  await page.addInitScript(() => {
+    if (!window.name.startsWith('frei:')) return;
+    FileSystemDirectoryHandle.prototype.queryPermission = async () => 'prompt';
+    FileSystemDirectoryHandle.prototype.requestPermission = async () => 'granted';
+  });
+  await page.evaluate(() => { window.name = 'frei:'; });
+  const idOf = async (title) => ((await store()).sets.find((s) => s.title === title) || {}).id;
+  const edit = async (title, change) => {
+    const id = await idOf(title);
+    await page.evaluate((id) => { location.hash = '#edit=' + id; }, id);
+    await page.locator('input[value="' + title + '"]').waitFor();
+    await change();
+    await page.getByRole('button', { name: 'Speichern' }).first().click();
+    await page.getByText('Meine Voci').first().waitFor();
+  };
+  await page.reload();
+  await page.getByRole('button', { name: 'Ordner freigeben' }).first().waitFor();
+  const setAnswer = async (v) => {
+    for (const el of await page.locator('textarea, input').filter({ visible: true }).all()) if (await el.inputValue() === 'rouge') { await el.fill(v); return; }
+    throw new Error('Feld mit «rouge» nicht gefunden');
+  };
+  const alphaId = await idOf('Alpha');
+  await edit('Alpha', () => setAnswer('rouge vif'));
+  await edit('Beta', () => page.locator('input[value="Beta"]').fill('Beta neu'));
+  await edit('Gamma', () => setAnswer('rouge ici'));
+  await write('Gamma.txt', voci('Gamma', 'rouge ailleurs')); // inzwischen auf dem anderen Mac geändert
+  check(!(await readFile('Alpha.txt')).includes('vif'), 'ohne Freigabe bleibt der Ordner unberührt');
+  await page.getByRole('button', { name: 'Ordner freigeben' }).first().click();
+  await page.getByRole('button', { name: 'Ordner freigeben' }).first().waitFor({ state: 'detached' });
+  await wait(300);
+  st = await store();
+  const first = (title) => ((st.sets.find((s) => s.title === title) || { words: [{}] }).words[0] || {}).b;
+  check(first('Alpha') === 'rouge vif' && (await readFile('Alpha.txt')).includes('rouge vif') && await idOf('Alpha') === alphaId,
+    'vor der Freigabe bearbeitet: Änderung bleibt und liegt danach im Ordner');
+  check(!!(await idOf('Beta neu')) && !(await idOf('Beta')) && await gone('Beta.txt') && !(await gone('Beta neu.txt')), 'vor der Freigabe umbenannt: gilt auch im Ordner');
+  check(first('Gamma') === 'rouge ailleurs' && (await readFile('Gamma.txt')).includes('ailleurs'), 'Datei inzwischen auch geändert: der Ordner gilt');
+  check(first('Delta') === 'rouge', 'unberührtes Set bleibt');
+
+  // ---- Ordner beim Start nicht lesbar: «Neu laden» muss ihn danach wieder finden ----
+  await page.addInitScript(() => {
+    if (window.name !== 'kaputt') return;
+    const { entries } = FileSystemDirectoryHandle.prototype;
+    window.__broken = true;
+    FileSystemDirectoryHandle.prototype.entries = function () { if (window.__broken) throw new Error('nicht erreichbar (Test)'); return entries.call(this); };
+  });
+  await page.evaluate(() => { window.name = 'kaputt'; });
+  await page.reload();
+  const again = page.getByRole('button', { name: 'Neu laden' }).first();
+  await again.waitFor();
+  await page.evaluate(() => { window.__broken = false; });
+  await again.click();
+  check(await again.waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false), 'Ordner beim Start nicht erreichbar: «Neu laden» verbindet wieder');
+
+  // ---- Neuer Ordner, dessen erstes Lesen scheitert: «Neu laden» nimmt trotzdem alles mit ----
+  await page.evaluate(async () => {
+    await MyAblage.handleStore('myvoci').save(null);
+    localStorage.setItem('myvoci', JSON.stringify({ sets: [{ id: 'alt', title: 'Aus dem alten Ordner', dir: '', disk: true, words: [{ a: 'rot', b: 'rouge' }] }], folders: [] }));
+  });
+  await page.reload();
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const fresh = await root.getDirectoryHandle('NeuerOrdner', { create: true });
+    window.showDirectoryPicker = async () => fresh;
+  });
+  await page.getByRole('button', { name: 'Ordner wählen' }).first().click();
+  await again.waitFor();
+  await page.evaluate(() => { window.__broken = false; });
+  await again.click();
+  await again.waitFor({ state: 'detached' });
+  check(await hasFiles('NeuerOrdner/Aus dem alten Ordner.txt').then(() => true, () => false) && !!(await idOf('Aus dem alten Ordner')),
+    'neuer Ordner erst nicht lesbar: Sets aus dem alten bleiben und wandern mit');
+  errors.splice(0, errors.length, ...errors.filter((e) => !e.includes('nicht erreichbar (Test)')));
 
   check(errors.length === 0, `keine Fehler in der Konsole${errors.length ? ': ' + errors.join(' | ') : ''}`);
   await browser.close();
