@@ -88,6 +88,16 @@ Set antippen → Einstellungen wählen → **Üben starten**.
   «unsicher»), falsch = zwei zurück. Ohne Tage: man übt, wann man will, und
   setzt nach einer langen Pause selber zurück. Bleibt beim Teilen aussen vor.
 
+## Drucken
+
+Auf der Set-Seite **Blatt einrichten** (gedruckt wird die gewählte Auswahl, auch
+als PDF): **Spickzettel** in drei Grössen, **Üben** mit Schreiblinien in 2, 4 oder
+6 Spalten (Lösungsblatt, Testkopf, mit 2 Spalten auch Lösungen zum Umklappen),
+**Lückentext** aus den Anwendungssätzen und **Kärtchen** zum Ausschneiden
+(beidseitig drucken, an der langen Kante wenden). Bilder werden nicht gedruckt.
+Safari braucht dafür mindestens Version 18.2 (iPadOS 18.2): Ältere kennen die
+Seitenränder der App nicht, ein Blatt kann dann auf eine zweite Seite überlaufen.
+
 ## iPad
 
 Kästchen **«Üben auf dem iPad»** auf der Startseite: Safari → Teilen → «Zum

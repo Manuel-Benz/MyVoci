@@ -622,6 +622,9 @@
         timerS: (s) => `${s} s`,
         timerHint: 'Blitzrunde: läuft die Zeit ab, zählt das Wort als falsch.',
         timeUp: 'Zeit abgelaufen',
+        printTitle: 'Drucken',
+        printHint: 'Spickzettel, Übungsblatt zum Schreiben oder Umklappen, Lückentext oder Kärtchen zum Ausschneiden, auch als PDF. Gedruckt wird die Auswahl oben.',
+        printGo: 'Blatt einrichten',
         shareTitle: 'Übung teilen',
         shareHint: 'Der Link bringt das Set und genau diese Einstellungen mit — die Klasse landet direkt in der Übung.',
         shareGo: 'Direkt starten, ohne Einstellungsseite',
@@ -732,6 +735,7 @@
         modeSpeakShort: 'aussprechen',
         modeScrambleShort: 'Buchstaben ordnen',
         modeGapOff: 'keine Sätze im Set',
+        modeNoForms: 'nicht bei Wortformen',
         modeListenOff: 'kein Vorlesen hier',
         modeSpeakOff: 'keine Spracherkennung',
         modeLangOff: 'nicht für diese Sprache',
@@ -785,9 +789,9 @@
         paceCalmHint: 'Die Gegner warten, solange du tippst.',
         paceNormalHint: 'Die Gegner laufen weiter, auch beim Tippen.',
         paceFastHint: 'Wie normal, aber flinker und dichter.',
-        gameLoading: 'Spiel wird geladen …',
-        gameLoadFail: 'Das Spiel liess sich nicht laden. Bist du online?',
-        gameStale: 'MyVoci wurde aktualisiert. Lade die Seite neu, dann geht das Spiel.',
+        partLoading: 'Wird geladen …',
+        partLoadFail: 'Das liess sich nicht laden. Bist du online?',
+        partStale: 'MyVoci wurde aktualisiert. Lade die Seite neu, dann geht es weiter.',
         reloadPage: 'Neu laden',
         modeFormsOnly: 'nur mit Wortformen',
         parseOf: (lemma, meaning) => `Form von ${lemma}${meaning ? ` (${meaning})` : ''}`,
@@ -1080,6 +1084,9 @@
         timerS: (s) => `${s} s`,
         timerHint: 'Lightning round: when time runs out, the word counts as wrong.',
         timeUp: 'time is up',
+        printTitle: 'Print',
+        printHint: 'A cheat sheet, a practice sheet to write on or fold, a gap text or cards to cut out, also as a PDF. It prints the selection above.',
+        printGo: 'Set up the sheet',
         shareTitle: 'Share this exercise',
         shareHint: 'The link carries the set and exactly these settings — the class lands right in the exercise.',
         shareGo: 'Start right away, without the settings page',
@@ -1190,6 +1197,7 @@
         modeSpeakShort: 'say it',
         modeScrambleShort: 'order the letters',
         modeGapOff: 'no sentences in the set',
+        modeNoForms: 'not with word forms',
         modeListenOff: 'no read-aloud here',
         modeSpeakOff: 'no speech recognition',
         modeLangOff: 'not for this language',
@@ -1243,9 +1251,9 @@
         paceCalmHint: 'Enemies wait while you type.',
         paceNormalHint: 'Enemies keep walking while you type.',
         paceFastHint: 'Like normal, but quicker and closer together.',
-        gameLoading: 'Loading the game …',
-        gameLoadFail: 'The game could not be loaded. Are you online?',
-        gameStale: 'MyVoci has been updated. Reload the page to play.',
+        partLoading: 'Loading …',
+        partLoadFail: 'This could not be loaded. Are you online?',
+        partStale: 'MyVoci has been updated. Reload the page to continue.',
         reloadPage: 'Reload',
         modeFormsOnly: 'word forms only',
         parseOf: (lemma, meaning) => `form of ${lemma}${meaning ? ` (${meaning})` : ''}`,
@@ -2640,8 +2648,8 @@
       return <>{m.before}<b>{m.form}</b>{m.after}</>;
     };
     // Lückentext: der erste Satz, in dem das Wort (Sprache B) vorkommt.
-    // Gemerkt pro Wort (Wörter werden nie verändert, nur ersetzt): Set-Seite
-    // und Auswahl fragen bei jedem Tastendruck in «von/bis» alle Wörter.
+    // Gemerkt pro Wort (Wörter werden nie verändert, nur ersetzt): Der
+    // Lückentext fragt bei jedem Tastendruck in «von/bis» alle gewählten Wörter.
     const gapCache = new WeakMap();
     const gapFor = (word) => {
       if (gapCache.has(word)) return gapCache.get(word);
@@ -4236,6 +4244,15 @@
         <span className="text-sm text-text">{children}{hint && <span className="block text-xs text-text-3">{hint}</span>}</span>
       </label>
     );
+    // Kachel mit Icon und einer Zeile: Modi der Set-Seite, Blattarten beim Drucken
+    const Tile = ({ icon, label, note, on, off, onClick }) => (
+      <button disabled={off} aria-pressed={on} onClick={onClick}
+        className={`flex flex-col items-start text-left p-3 rounded-xl transition-all ${on ? 'bg-akzent-weich ring-2 ring-akzent' : 'bg-hover hover:bg-linie'} ${off ? 'opacity-40 cursor-not-allowed' : ''}`}>
+        <span className={on ? 'text-akzent-text' : 'text-text-3'}><Icon size={24}>{icon}</Icon></span>
+        <span className="mt-2 text-sm font-semibold text-text break-words hyphens-auto" lang={currentLang}>{label}</span>
+        <span className="text-xs text-text-2 leading-snug">{note}</span>
+      </button>
+    );
     const OptRow = ({ label, children }) => (
       <div className="sm:flex sm:items-start sm:gap-4">
         <div className="sm:w-28 shrink-0 text-sm text-text-2 mb-1.5 sm:mb-0 sm:pt-1.5">{label}</div>
@@ -4244,7 +4261,7 @@
     );
     const NOTE = 'text-xs text-text-3 mt-1.5';
     const SUBROW = 'flex items-center gap-2 mt-2 text-sm text-text-2'; // Zusatzzeile unter einer Wahl
-    // von/bis darf beim Tippen leer sein (gilt in selectWords als Anfang/Ende),
+    // von/bis darf beim Tippen leer sein (gilt in pickWords als Anfang/Ende),
     // sonst sprang das Feld auf 1 zurück und die nächste Ziffer hängte sich an
     const numOrEmpty = (e) => (e.target.value === '' ? '' : +e.target.value);
     const TOL_LABEL = { strict: 'tolStrict', normal: 'tolNormal', loose: 'tolLoose' }; // dazu je `…Hint`
@@ -4334,27 +4351,30 @@
     // Handschrift mit Kontrolle: erkannt wird die Antwortseite, wie beim Hören
     const canInk = (set, dir) => { const l = listenLangs(set, dir); return l.length > 0 && l.every((x) => IINK_LANG[x]); };
 
-    const selectWords = (set, opts, prog) => {
-      const recs = set.words.map((w) => prog[wordKey(w)]);
+    // Bereich, Stufe, zuletzt falsch: die Auswahl ohne die Eigenheiten eines
+    // Modus. So nimmt sie das Drucken.
+    const pickWords = (set, opts, prog) => {
       // ein leeres von/bis (beim Tippen) gilt als Anfang bzw. Ende
       const from = opts.from || 1, to = opts.to || set.words.length;
       const lo = Math.min(from, to), hi = Math.max(from, to);
-      // Bestimmen: «rosae» steht dreimal in der Tabelle, gefragt wird es
-      // einmal — jede Lesart zählt (s. task in Practice)
-      const seen = new Set();
-      const once = (w) => {
-        if (opts.mode !== 'parse') return true;
-        const k = `${w.src}\u0001${formKey(w.b)}`;
-        return !seen.has(k) && seen.add(k);
-      };
-      return set.words.filter((w, i) => (() => {
-        if (opts.mode === 'gap' && !gapFor(w)) return false;
+      return set.words.filter((w, i) => {
         if (opts.range && (i + 1 < lo || i + 1 > hi)) return false;
-        if (opts.sel === 'wrong') return isWrong(recs[i]);
-        if (opts.sel === 'stage') return stageOf(recs[i]) <= opts.upTo; // «neu» immer dabei
+        const rec = prog[wordKey(w)];
+        if (opts.sel === 'wrong') return isWrong(rec);
+        if (opts.sel === 'stage') return stageOf(rec) <= opts.upTo; // «neu» immer dabei
         return true;
-      })() && once(w)); // erst die Auswahl, dann einmal: sonst verdrängte eine
-                        // nicht gewählte Lesart die gewählte (zuletzt falsch)
+      });
+    };
+    const selectWords = (set, opts, prog) => {
+      const words = pickWords(set, opts, prog);
+      if (opts.mode === 'gap') return words.filter(gapFor);
+      if (opts.mode !== 'parse') return words;
+      // Bestimmen: «rosae» steht dreimal in der Tabelle, gefragt wird es
+      // einmal — jede Lesart zählt (s. task in Practice). Erst die Auswahl, dann
+      // einmal: sonst verdrängte eine nicht gewählte Lesart die gewählte
+      // (zuletzt falsch).
+      const seen = new Set();
+      return words.filter((w) => { const k = `${w.src}\u0001${formKey(w.b)}`; return !seen.has(k) && seen.add(k); });
     };
 
     const BOX_COLORS = ['bg-fach-0', 'bg-fach-1', 'bg-fach-2', 'bg-fach-3', 'bg-fach-4', 'bg-fach-5'];
@@ -4378,11 +4398,9 @@
         })}
       </ol>
     ));
-    const SetPage = ({ set, prog, preset, go, saved, onStart, onResume, onReset, onBack }) => {
-      // Ein geteilter Link bringt seine Einstellungen mit (preset) — die gelten
-      // für diesen Besuch, gemerkt wird erst, was hier umgestellt wird.
-      // `wanted` ist die Wahl, `opts` (unten) das, was bei diesem Set geht
-      const [wanted, setWanted] = useState(() => startOpts(preset));
+    const SetPage = ({ set, prog, wanted, setWanted, go, saved, onStart, onResume, onPrint, onReset, onBack }) => {
+      // `wanted` ist die Wahl (sie lebt im Trainer), `opts` (unten) das, was bei
+      // diesem Set geht
       // Neu eingetragene Schlüssel sollen «mit Kontrolle» sofort freigeben —
       // vor `useSettings`, das JSX des Panels wird vorher ausgewertet
       const [inkKeys, setInkKeys] = useState(() => !!myscriptKeys());
@@ -4432,6 +4450,7 @@
       const modeOff = (m, at = { forms, pool, dir, gapN }) => {
         if (!MODES.includes(m)) return 'modeUnknown';
         if (FORM_MODES.includes(m) && !at.forms) return 'modeFormsOnly';
+        if (m === 'gap' && at.forms) return 'modeNoForms'; // Formen tragen keine Sätze
         if (m === 'gap' && !at.gapN) return 'modeGapOff';
         // Hören, Sprechen und die Erkennung hängen an den Sprachen des Sets —
         // fehlen die, liegt es am Set, nicht am Browser. Die Sprache vor den
@@ -4463,8 +4482,8 @@
       // Ein gleichwertiger Ersatz (MODE_FALLBACK) startet auch, «Schreiben»
       // statt Lückentext nicht: das wäre eine andere Übung. Startet die Runde
       // nicht (nichts gewählt), bleibt die Seite stehen — dann mit Rand. Der
-      // erste Wert zählt: `go` bleibt wahr, solange der Trainer nicht neu
-      // zeichnet, und ein Tipp auf «Alle» nähme sonst den Rand weg.
+      // erste Wert zählt: `go` gilt nur beim ersten Zeichnen, und ein Tipp auf
+      // «Alle» änderte sonst den Rand.
       // Eine angefangene Runde geht vor: der Link soll sie nicht still
       // überschreiben, also steht zuerst das Angebot da.
       // Angeboten wird sie nur, wenn ihr Modus auf diesem Gerät geht (Stimme,
@@ -4478,8 +4497,9 @@
       useRand(!autoStart);
       // Ein Spiel schon holen, während die Einstellungen gewählt werden:
       // dann steht es beim Start bereit (Fehler meldet erst die Runde)
-      useEffect(() => { if (GAME_FILE[opts.mode]) loadGame(opts.mode).catch(() => {}); }, [opts.mode]);
+      useEffect(() => { if (PART[opts.mode]) loadPart(opts.mode).catch(() => {}); }, [opts.mode]);
       const A = sideName(set, 0), B = sideName(set, 1);
+      const printable = useMemo(() => pickWords(pool, opts, prog), [pool, opts, prog]);
 
       return (
         <div className={PAGE}>
@@ -4537,15 +4557,10 @@
                   gewählte Eingabe (`input`). */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {MODES.filter((m) => !MODE_GROUP[m] && (forms || !FORM_MODES.includes(m))).map((m) => {
-                  const on = group === m, off = modeOff(m);
+                  const off = modeOff(m);
                   return (
-                    <button key={m} disabled={!!off} aria-pressed={on}
-                      onClick={() => { if (m !== 'write') set_({ mode: m }); else if (!writing) set_({ mode: opts.input }); }}
-                      className={`flex flex-col items-start text-left p-3 rounded-xl transition-all ${on ? 'bg-akzent-weich ring-2 ring-akzent' : 'bg-hover hover:bg-linie'} ${off ? 'opacity-40 cursor-not-allowed' : ''}`}>
-                      <span className={on ? 'text-akzent-text' : 'text-text-3'}><Icon size={24}>{MODE_ICON[m]}</Icon></span>
-                      <span className="mt-2 text-sm font-semibold text-text break-words hyphens-auto" lang={currentLang}>{t(MODE_LABEL[m])}</span>
-                      <span className="text-xs text-text-2 leading-snug">{t(off || MODE_LABEL[m] + 'Short')}</span>
-                    </button>
+                    <Tile key={m} icon={MODE_ICON[m]} label={t(MODE_LABEL[m])} note={t(off || MODE_LABEL[m] + 'Short')} on={group === m} off={!!off}
+                      onClick={() => { if (m !== 'write') set_({ mode: m }); else if (!writing) set_({ mode: opts.input }); }} />
                   );
                 })}
               </div>
@@ -4649,6 +4664,14 @@
             </div>
 
             <div className={`${CARD} p-6 mb-6`}>
+              <h2 className="text-lg font-semibold text-text mb-1">{t('printTitle')}</h2>
+              <p className="text-sm text-text-2 mb-3">{t('printHint')}</p>
+              <button onClick={() => onPrint(opts, printable)} disabled={!printable.length} className={`w-full ${BTN_SECONDARY} px-4 py-2`}>
+                {t('printGo')} · {t(forms ? 'nForms' : 'nWords', printable.length)}
+              </button>
+            </div>
+
+            <div className={`${CARD} p-6 mb-6`}>
               <h2 className="text-lg font-semibold text-text mb-1">{t('shareTitle')}</h2>
               <p className="text-sm text-text-2 mb-3">{t('shareHint')}</p>
               <div className="mb-3"><Switch checked={shareGo} onChange={setShareGo}>{t('shareGo')}</Switch></div>
@@ -4707,7 +4730,7 @@
     const ROUND_TEXT = 120; // Prüfung: so viel von Eingabe und Lösung geht mit
     // Welche Runde ein Modus ist (wie `Round` im Trainer). Ein Spiel läuft in
     // Echtzeit und lässt sich nicht fortsetzen: `null`.
-    const roundKind = (mode) => (GAME_FILE[mode] ? null : mode === 'match' || mode === 'table' ? mode : 'practice');
+    const roundKind = (mode) => (PART[mode] ? null : mode === 'match' || mode === 'table' ? mode : 'practice');
     // Fingerabdruck: Sprachen und Wörter, wie sie gespeichert sind (`cleanWord`
     // hält die Schlüssel in fester Reihenfolge). FNV-1a, 32 Bit — es geht um
     // «noch dasselbe Set?», nicht um Sicherheit. Gemerkt pro Set-Objekt, sonst
@@ -5932,6 +5955,17 @@
       );
     };
 
+    // Gewählte Formen nach Tabelle: `cells` sind die gefragten. Fürs Ausfüllen
+    // und Drucken.
+    const tablesOf = (words) => {
+      const bySrc = new Map();
+      for (const w of words) {
+        if (!bySrc.has(w.src)) bySrc.set(w.src, { src: w.src, tab: w.tab, cells: [] });
+        bySrc.get(w.src).cells.push(w);
+      }
+      return [...bySrc.values()];
+    };
+
     // ---------- Tabelle ausfüllen ----------
     // Eine Tabelle nach der anderen. Leer sind die gewählten Formen (alle,
     // nach Stufe, zuletzt falsch, Bereich — dieselbe Auswahl wie sonst), die übrigen
@@ -5941,13 +5975,8 @@
     // Enter springt spaltenweise weiter — eine Zeitform von oben nach unten.
     const TableRound = ({ set, opts, words, resume, keep, onDone, onBack, onResult }) => {
       const [tables] = useState(() => {
-        const bySrc = new Map();
-        for (const w of words) {
-          if (!bySrc.has(w.src)) bySrc.set(w.src, { src: w.src, tab: w.tab, cells: [] });
-          bySrc.get(w.src).cells.push(w);
-        }
-        if (resume) return resume.tabs.map((src) => bySrc.get(src));
-        const list = [...bySrc.values()];
+        const list = tablesOf(words);
+        if (resume) return resume.tabs.map((src) => list.find((x) => x.src === src));
         return opts.order === 'random' ? shuffleArray(list) : list;
       });
       const [g, setG] = useState(resume ? resume.g : 0);
@@ -6079,53 +6108,74 @@
       );
     };
 
-    // ---------- Spiele: eigene Dateien, erst bei Bedarf geladen ----------
+    // ---------- Eigene Dateien, erst bei Bedarf geladen (Spiele, Drucken) ----------
     // Ein Spiel ist eine Runde wie MatchRound, steht aber in `spiele/` und
     // kommt erst, wenn jemand es wählt: der Start der App bleibt gleich
-    // schnell und index.html wächst nicht mit jedem Spiel. `runJsx` (unten im
-    // Lader) übersetzt es wie das App-Skript und lässt es in einer eigenen
-    // Funktion laufen: es sieht alles, was hier auf oberster Ebene steht
-    // (`checkAnswer`, `t`, `PracticeFrame` …), seine eigenen Namen bleiben
-    // drinnen und es trägt sich selbst ein (`GAMES.defense = …`). Seine
-    // Texte hängt es an `I18N` an; was die Set-Seite vor dem Laden zeigt
-    // (Kachel, Tempo), steht hier.
+    // schnell und index.html wächst nicht mit jedem Spiel. Ebenso das Drucken
+    // (`drucken.jsx`). `runJsx` (unten im Lader) übersetzt die Datei wie das
+    // App-Skript und lässt sie in einer eigenen Funktion laufen: sie sieht
+    // alles, was hier auf oberster Ebene steht (`checkAnswer`, `t`,
+    // `PracticeFrame` …), ihre eigenen Namen bleiben drinnen und sie trägt
+    // sich selbst ein (`GAMES.defense = …`, `GAMES.print = …`). Ihre Texte
+    // hängt sie an `I18N` an; was die Set-Seite vor dem Laden zeigt (Kachel,
+    // Tempo), steht hier.
     const GAMES = {};
-    const GAME_FILE = { defense: 'spiele/verteidigen.jsx' };
-    // Was ein Spiel von der App braucht (Helfer, Props, Rückgabe von `onDone`).
-    // Ändert sich das, steigt die Zahl hier und im Spiel (`DefenseRound.api`):
-    // `no-cache` holt immer das neuste Spiel, die laufende App kann aber älter
-    // sein (Pages cacht index.html 10 min, die Home-Bildschirm-App lebt Tage)
-    // — dann «neu laden» statt eines Absturzes mitten im Spiel.
-    const GAME_API = 2;
-    const loadGame = (mode) => loadOnce(GAME_FILE[mode], () => GAMES[mode], (signal) =>
-      fetch(GAME_FILE[mode], { cache: 'no-cache', signal })
-        .then((r) => { if (!r.ok) throw new Error(GAME_FILE[mode]); return r.text(); })
+    // `api`: was die Datei von der App braucht (Helfer, Props, Rückgabe von
+    // `onDone`). Ändert sich das, steigt die Zahl hier und in der Datei
+    // (`DefenseRound.api`, `PrintPage.api`): `no-cache` holt immer die neuste
+    // Datei, die laufende App kann aber älter sein (Pages cacht index.html
+    // 10 min, die Home-Bildschirm-App lebt Tage) — dann «neu laden» statt
+    // eines Absturzes mittendrin. Gelesen wird die Zahl vor dem Ausführen aus
+    // dem Text (`X.api = 1;` am Zeilenanfang): Bricht die neuere Datei hier
+    // schon beim Laden ab, hiesse es sonst «Bist du online?».
+    const PART = {
+      defense: { file: 'spiele/verteidigen.jsx', api: 2 },
+      print: { file: 'drucken.jsx', api: 1 },
+    };
+    const loadPart = (key) => loadOnce(PART[key].file, () => GAMES[key], (signal) =>
+      fetch(PART[key].file, { cache: 'no-cache', signal })
+        .then((r) => { if (!r.ok) throw new Error(PART[key].file); return r.text(); })
         .then((code) => {
+          const api = (code.match(/^\w+\.api = (\d+);/m) || [])[1];
+          if (api && +api !== PART[key].api) throw Object.assign(new Error('stale'), { stale: true });
           runJsx(code, true);
-          if (GAMES[mode] && GAMES[mode].api !== GAME_API) { delete GAMES[mode]; throw Object.assign(new Error('stale'), { stale: true }); }
         }));
-    // Laden in der Kopfzeile einer Runde: «Beenden» geht, solange es dauert
-    const GameRound = (props) => {
-      const mode = props.opts.mode;
-      const [Game, setGame] = useState(() => GAMES[mode] || null);
+    // Laden in der Kopfzeile einer Runde: «Beenden» geht, solange es dauert.
+    // Das Drucken ist keine Runde und hat schon hier seine eigene.
+    const LoadedPart = ({ part, ...props }) => {
+      const [Part, setPart] = useState(() => GAMES[part] || null);
       const [failed, setFailed] = useState(null); // I18N-Schlüssel des Grundes
       useEffect(() => {
-        if (!Game) loadGame(mode).then((g) => setGame(() => g)).catch((e) => { console.error(e); setFailed(e.stale ? 'gameStale' : 'gameLoadFail'); });
+        if (!Part) loadPart(part).then((x) => setPart(() => x)).catch((e) => { console.error(e); setFailed(e.stale ? 'partStale' : 'partLoadFail'); });
       }, []);
-      if (Game) return <Game {...props} />;
+      if (Part) return <Part {...props} />;
+      const card = (
+        <div className={`${CARD} p-6 text-center`}>
+          <p className={failed ? 'text-rot font-semibold' : 'text-text-2'}>{t(failed || 'partLoading')}</p>
+          {failed && (
+            <div className="flex flex-wrap justify-center gap-2 mt-4">
+              {failed === 'partStale' && <button onClick={() => location.reload()} className={`${BTN_PRIMARY} px-6 py-3`}>{t('reloadPage')}</button>}
+              {part !== 'print' && <button onClick={props.onBack} className={`${failed === 'partStale' ? BTN_NEUTRAL : BTN_PRIMARY} px-6 py-3`}>← {t('toSet')}</button>}
+            </div>
+          )}
+        </div>
+      );
+      if (part === 'print') {
+        return (
+          <div className={`${SCREEN} p-4 sm:p-8`}>
+            <div className={COLUMN}>
+              <div className="flex items-center gap-2 mb-6">
+                <button onClick={props.onBack} className={`shrink-0 px-4 py-2 ${BTN_NEUTRAL}`}>← {t('toSet')}</button>
+                <h1 className="flex-1 min-w-0 text-xl sm:text-3xl font-bold text-center text-text break-words">{props.set.title}</h1>
+              </div>
+              {card}
+            </div>
+          </div>
+        );
+      }
       return (
         <div className={`${SCREEN} p-3 sm:p-6`}>
-          <PracticeFrame set={props.set} pos={0} queue={1} done={0} total={props.words.length} item={null} onQuit={props.onBack}>
-            <div className={`${CARD} p-6 text-center`}>
-              <p className={failed ? 'text-rot font-semibold' : 'text-text-2'}>{t(failed || 'gameLoading')}</p>
-              {failed && (
-                <div className="flex flex-wrap justify-center gap-2 mt-4">
-                  {failed === 'gameStale' && <button onClick={() => location.reload()} className={`${BTN_PRIMARY} px-6 py-3`}>{t('reloadPage')}</button>}
-                  <button onClick={props.onBack} className={`${failed === 'gameStale' ? BTN_NEUTRAL : BTN_PRIMARY} px-6 py-3`}>← {t('toSet')}</button>
-                </div>
-              )}
-            </div>
-          </PracticeFrame>
+          <PracticeFrame set={props.set} pos={0} queue={1} done={0} total={props.words.length} item={null} onQuit={props.onBack}>{card}</PracticeFrame>
         </div>
       );
     };
@@ -6207,6 +6257,11 @@
       // Einstellungen aus dem Link; «go» zündet nur beim ersten Aufbau der
       // Set-Seite, sonst startete jede beendete Runde von selbst die nächste.
       const [preset] = useState(optsFromHash);
+      // Ein geteilter Link bringt seine Einstellungen mit (preset) — die gelten
+      // für diesen Besuch, gemerkt wird erst, was auf der Set-Seite umgestellt
+      // wird. Die Wahl lebt hier: Nach einer Runde oder dem Drucken entsteht
+      // die Set-Seite neu und nähme sonst wieder jene des Links.
+      const [wanted, setWanted] = useState(() => startOpts(preset));
       const goRef = useRef(!!preset.go);
       const go = goRef.current;
       goRef.current = false;
@@ -6232,9 +6287,9 @@
       const roundSet = stage.opts && stage.opts.forms ? formSet(set) : set;
 
       if (stage.kind === 'run') {
-        const Round = { match: MatchRound, table: TableRound }[stage.opts.mode] || (GAME_FILE[stage.opts.mode] ? GameRound : Practice);
+        const Round = { match: MatchRound, table: TableRound }[stage.opts.mode] || (PART[stage.opts.mode] ? LoadedPart : Practice);
         return (
-          <Round key={stage.n} set={roundSet} opts={stage.opts} words={stage.words} prog={prog} resume={stage.resume}
+          <Round key={stage.n} part={stage.opts.mode} set={roundSet} opts={stage.opts} words={stage.words} prog={prog} resume={stage.resume}
             keep={(state) => saveRound(packRound(setKey, set, stage.opts, stage.words, state))}
             onResult={(word, ok) => onResult(setKey, word, ok)}
             onDone={(res) => endRound(stage.opts, stage.words, res)}
@@ -6249,7 +6304,8 @@
             onBack={() => setStage({ kind: 'setup' })} />
         );
       }
-      return <SetPage set={set} prog={prog} preset={preset} go={go} saved={saved} onStart={startRound} onResume={resumeRound} onReset={() => onReset(setKey)} onBack={onBack} />;
+      if (stage.kind === 'print') return <LoadedPart part="print" set={roundSet} opts={stage.opts} words={stage.words} onBack={() => setStage({ kind: 'setup' })} />;
+      return <SetPage set={set} prog={prog} wanted={wanted} setWanted={setWanted} go={go} saved={saved} onStart={startRound} onResume={resumeRound} onPrint={(opts, words) => setStage({ kind: 'print', opts, words })} onReset={() => onReset(setKey)} onBack={onBack} />;
     };
 
     // ---------- Set aus der Route laden ----------
@@ -6602,7 +6658,7 @@
   <script>
     // Übersetzt JSX (nur das React-Preset, keine Plugins, keine Sourcemap) und
     // hängt es als klassisches Skript an: das App-Skript beim Start, Spiele
-    // bei Bedarf (`loadGame`). `retainLines`: Zeilen in Fehlermeldungen passen
+    // und Drucken bei Bedarf (`loadPart`). `retainLines`: Zeilen in Fehlermeldungen passen
     // zur Quelle. `own` lässt den Code in einer eigenen Funktion laufen: er
     // sieht die Namen der App, seine eigenen bleiben drinnen — keine
     // Kollisionen und ein halb ausgeführtes Skript blockiert keinen zweiten

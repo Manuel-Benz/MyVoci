@@ -4,6 +4,14 @@ Vokabeltrainer für den Unterricht, komplett clientseitig wie MyMemory: eine
 `index.html`, kein Backend, gespeichert im Browser, geteilt per Direktlink/QR.
 Live: https://manuel-benz.github.io/MyVoci/
 
+**Stand (30.12.2026):** **Drucken**: Auf der Set-Seite führt «Blatt einrichten» zu
+vier Blattarten mit Vorschau: Spickzettel (drei Grössen), Üben (2/4/6 Spalten,
+gemischt, Lösungen zum Umklappen, Lösungsblatt, Testkopf), Lückentext und
+Kärtchen (2–4 pro Reihe, beidseitig). Bei Wortformen drucken Spickzettel und
+Üben ganze Tabellen. Neue Datei `drucken.jsx`, neuer Test `tools/test-druck.js`.
+Headless geprüft (PDFs aus Chromium). Offen: auf Papier (beidseitige Kärtchen),
+auf dem iPad (auch als Home-Bildschirm-App) und in MyPath ausprobieren.
+
 **Stand (28.12.2026):** **Durchsicht des ganzen Codes**, 18 Fehler behoben. Die
 wichtigsten: «Ordner freigeben» warf vorher gemachte Änderungen weg, eine
 eingelesene Sicherung konnte zwei Sets dieselbe id geben, zwei Tabs überschrieben
@@ -455,8 +463,8 @@ Englisch Unit 1). Zusätzlich: **Link mit Voreinstellung** (`#v=…&mode=write&d
 ## Technik
 
 Eine `index.html` — React 18, Tailwind, qrcode-generator per CDN, kein
-Build-Schritt (Babel standalone wie MyMemory); Spiele in `spiele/`, erst bei
-Bedarf geladen. Web Speech API für Hören/Sprechen,
+Build-Schritt (Babel standalone wie MyMemory); Spiele in `spiele/` und das Drucken
+in `drucken.jsx`, erst bei Bedarf geladen. Web Speech API für Hören/Sprechen,
 Canvas für die Schreibfläche, `localStorage` für Sets + Lernstand. GitHub Pages
 ab `main`. Lokal: `python3 -m http.server` → http://localhost:8000.
 

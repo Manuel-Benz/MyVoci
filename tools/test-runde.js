@@ -309,7 +309,7 @@ const OPTS = { mode: 'write', input: 'write', forms: false, dir: 'ab', sel: 'all
   await button('Beenden').waitFor();
   check(await saved() === null, 'Verteidigen gestartet: keine gemerkte Runde bleibt liegen');
   await page.getByText(/Welle/).first().waitFor();
-  check(!(await page.getByText('neu laden').count()), 'Verteidigen lädt (GAME_API passt)');
+  check(!(await page.getByText('neu laden').count()), 'Verteidigen lädt (Version in PART passt)');
   check(await page.evaluate(() => { window.postMessage({ mypath: 1, art: 'pause' }, '*'); return new Promise((res) => setTimeout(() => res(paused), 100)); }) === false,
     'ohne MyPath hält keine Nachricht die App an');
 

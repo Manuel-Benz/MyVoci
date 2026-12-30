@@ -1,7 +1,7 @@
 // MyVoci — Spiel «Verteidigen» (Tower Defense)
 //
-// Wird erst geladen, wenn jemand den Modus wählt (Abschnitt «Spiele» in
-// index.html), und läuft in einer eigenen Funktion: es sieht alles, was im
+// Wird erst geladen, wenn jemand den Modus wählt (Abschnitt «Eigene
+// Dateien» in index.html), und läuft in einer eigenen Funktion: es sieht alles, was im
 // App-Skript auf oberster Ebene steht (checkAnswer, buildQueue,
 // PracticeFrame, t, I18N …), hinaus geht nur `GAMES.defense`.
 //
@@ -1202,5 +1202,5 @@ const DefenseRound = ({ set, opts, words, prog, onDone, onBack, onResult }) => {
   );
 };
 
-DefenseRound.api = 2; // = GAME_API in index.html
+DefenseRound.api = 2; // = PART.defense.api in index.html
 GAMES.defense = DefenseRound;

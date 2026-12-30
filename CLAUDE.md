@@ -2,7 +2,7 @@
 
 Vokabeltrainer für den Unterricht, clientseitig wie MyMemory: **eine**
 `index.html` (React 18 + Tailwind + Babel standalone per CDN, kein
-Build-Schritt), dazu Spiele in `spiele/*.jsx`, die erst bei Bedarf laden,
+Build-Schritt), dazu Spiele in `spiele/*.jsx` und das Drucken in `drucken.jsx`, die erst bei Bedarf laden,
 `localStorage` als einziger Speicher, Teilen über das `#`-Fragment. GitHub
 Pages ab `main`, Ordner `/`. Roadmap: PLAN.md.
 Sprache im Code, in Kommentaren und in Commits: **Deutsch**.
@@ -16,17 +16,20 @@ python3 -m http.server   # lokal testen, dann http://localhost:8000
 node tools/test-ordner.js   # Ordner-Weg headless (nach jedem sync.sh voci; braucht Playwright, PLAYWRIGHT=<Pfad>)
 node tools/test-runde.js    # «Runde fortsetzen» und Pause aus MyPath headless (nach Änderungen an den Runden)
 node tools/test-uebung.js   # Handschrift, Zuordnen, Sicherung, Schlüssel, zwei Tabs headless (iink nachgestellt)
+node tools/test-druck.js    # jede Blattart als PDF (nach Änderungen an drucken.jsx; PDF=<Ordner> behält sie)
 ```
 Die Tests holen sich über `tools/server.js` einen freien Port: Mit festen Ports
 antwortete der Server eines gleichzeitig laufenden Tests aus MyMemory oder
-MyTafelfussball, geprüft wurde dann die fremde App.
+MyTafelfussball, geprüft wurde dann die fremde App. Höchstens zwei Tests
+gleichzeitig: Mit vieren lieferte unpkg React und Babel nicht mehr («Babel is
+not defined», CORS-Fehler), das ist kein Fehler der App.
 Datei direkt im Browser öffnen geht nicht (Clipboard, `fetch`).
 
 ## Aufbau der index.html
 
 Ein einziges App-Skript `<script type="text/plain" id="app">` (JSX), gegliedert durch
 `// ---------- Abschnitt ----------`-Kommentare; der kleine Lader direkt
-darunter (`runJsx`, lädt auch die Spiele) übersetzt es bei `DOMContentLoaded`
+darunter (`runJsx`, lädt auch die Spiele und das Drucken) übersetzt es bei `DOMContentLoaded`
 mit `Babel.transform` (nur das React-Preset, keine Plugins, keine Sourcemap,
 `retainLines`) und hängt es als Skript an. React, ReactDOM und Babel laden mit `defer`. Reihenfolge grob: Speicher →
 Sprache/I18N → Beispiel-Sets → KI-Prompt → Parser/Export → Ordner → Lernstand →
@@ -74,7 +77,7 @@ Die Wortformen (`formSet`) stehen gleich nach den Listen, vor dem Parser.
   hinter einem Emoji endlos). Ein Ausdruck mit `\p{L}` pro Satz neu gebaut
   kostete die Set-Seite eines Sets mit 400 Wörtern über eine Sekunde.
   `gapFor` merkt sein Ergebnis pro Wort (`WeakMap`, Wörter werden nur
-  ersetzt): die Auswahl fragt bei jedem Tastendruck in «von/bis» alle Wörter.
+  ersetzt): der Lückentext fragt bei jedem Tastendruck in «von/bis» alle gewählten Wörter.
   `NO_PROGRESS` (statt `|| {}`) hält `prog` stabil, wenn der Trainer neu zeichnet.
 - **Rückfragen über `useAsk`** (wie `useToast`, auf jeder Seite): sie stehen
   an, statt sich zu überschreiben — beim Import mehrerer Dateien kam sonst
@@ -111,10 +114,10 @@ eines Sets «Voci». Eine einzelne Datei über den Kasten landet im Feld (sichtb
 änderbar, ihr Name als Ersatztitel), mehrere gehen direkt in die Sammlung.
 
 Seiten-Komponenten: `Selection` (Übersicht) · `SetEditor` · `SetPage`
-(Rundeneinstellungen + Lernstand + Teilen) · `Practice` (alle Modi ausser
-Zuordnen) · `MatchRound` (Zuordnen) · `TableRound` (Tabelle) · `GameRound`
-(lädt ein Spiel aus `spiele/`, dort `DefenseRound`) · `Summary` · `Trainer`
-(Set-Seite → Runde → Ende) · `Open` (Set aus der Route laden) · `App`.
+(Rundeneinstellungen + Lernstand + Drucken + Teilen) · `Practice` (alle Modi ausser
+Zuordnen) · `MatchRound` (Zuordnen) · `TableRound` (Tabelle) · `LoadedPart`
+(lädt ein Spiel aus `spiele/`, dort `DefenseRound`, oder `PrintPage` aus `drucken.jsx`) · `Summary` · `Trainer`
+(Set-Seite → Runde → Ende bzw. Drucken) · `Open` (Set aus der Route laden) · `App`.
 
 ## Datenmodell
 
@@ -180,7 +183,7 @@ das Bild still weg; der Editor warnt). Gelesen bis zur **letzten** Klammer
 durchsichtig), lädt es nicht, steht beim Üben nichts da, im Editor
 «Bild lädt nicht» (`note`). Gezeigt über der Frage in `Practice` (alle Modi
 dort, beide Richtungen), das nächste lädt vor; klein in der Wortliste der
-Set-Seite und neben dem Feld im Editor. Nicht in Zuordnen, Verteidigen und
+Set-Seite und neben dem Feld im Editor. Nicht in Zuordnen, Verteidigen, beim Drucken und
 Wortformen. Der KI-Prompt für Fachbegriffe verlangt Bilder nur auf Wunsch,
 nur nachgeschlagene Commons-Seiten — erfundene Adressen sind die Gefahr.
 Ein Bild ohne brauchbare Adresse meldet die Vorschau als unverstanden
@@ -423,7 +426,7 @@ das mitgelieferte Set; wird navigiert, trägt `keysArrived` die Meldung nach.
 ## Spiele (`spiele/`, erst bei Bedarf geladen)
 
 Spiele stehen nicht in `index.html`, sondern je in einer eigenen Datei
-(`GAME_FILE`: Modus → Pfad). `loadGame` holt sie über `loadOnce` (wie
+(`PART`: Modus → Pfad und Version, dort steht auch das Drucken). `loadPart` holt sie über `loadOnce` (wie
 `loadScript`: einmal, Ergebnis geprüft, Abbruch nach `LOAD_TIMEOUT` — WebKit
 wartet sonst ewig) mit `fetch` (`no-cache`) und gibt sie an `runJsx` (unten im
 Lader, dieselben Babel-Optionen wie für das App-Skript).
@@ -432,15 +435,15 @@ App-Skript auf oberster Ebene steht (`checkAnswer`, `buildQueue`,
 `PracticeFrame`, `t` …), seine eigenen Namen bleiben drinnen — keine
 Kollisionen und ein halb ausgeführtes Skript blockiert keinen zweiten
 Versuch (oberste `const` blieben sonst belegt). Hinaus geht nur
-`GAMES.defense = DefenseRound`; Texte hängt es an `I18N` an. **`GAME_API`**
+`GAMES.defense = DefenseRound`; Texte hängt es an `I18N` an. **`PART.defense.api`**
 (index.html) und `DefenseRound.api` müssen gleich sein: steigen, wenn sich
-ändert, was ein Spiel von der App braucht. `no-cache` holt immer das neuste
+ändert, was ein Spiel von der App braucht (`X.api = 2;` am Zeilenanfang, `loadPart` liest es vor dem Ausführen aus dem Text). `no-cache` holt immer das neuste
 Spiel, die laufende App kann älter sein (Pages cacht index.html 10 min, die
 Home-Bildschirm-App lebt Tage) — bei Abweichung steht «neu laden» statt eines
 Absturzes. Was die Set-Seite vor dem Laden zeigt (Kachel, `MODE_LABEL`, Zeile
 «Tempo» für `PACE_MODES` mit `opts.pace`, geprüft in `normOpts`), steht in
 index.html. Die Set-Seite lädt das Spiel vor, sobald es gewählt ist; der
-Trainer zeigt es über `GameRound` (Laden in der Kopfzeile einer Runde, also
+Trainer zeigt es über `LoadedPart` (Laden in der Kopfzeile einer Runde, also
 mit «Beenden»). Ein Spiel bekommt dieselben Props wie `MatchRound`, dazu
 `prog`, und gibt bei `onDone` zusätzlich `game: { text, stars, of }` (die
 Zeile in `Summary`) und `retry` zurück: die ganze Liste für «nochmals üben»,
@@ -560,6 +563,60 @@ jedem Schuss die Tastatur. Zeitpunkte statt Zähler (`revealUntil`, `cds`,
 `hits`), nur `g.next` zählt herunter, weil es bei Frost und «ruhig»
 stillsteht. Zeitgeber über `later` (beim Verlassen gelöscht wie in MatchRound).
 
+## Drucken (`drucken.jsx`, seit 2026-12-30)
+
+Knopf «Blatt einrichten» auf der Set-Seite → `PrintPage` (Stufe `print` im
+Trainer), geladen wie ein Spiel über `LoadedPart` (`PART.print.api` und
+`PrintPage.api` müssen gleich sein). Gedruckt wird die Auswahl der Set-Seite ohne
+die Eigenheiten des Modus (`pickWords`; `selectWords` liesse bei Lückentext und
+Bestimmen Wörter weg).
+Vier Blattarten: **Spickzettel** (1–3 Paare nebeneinander) · **Üben** (2/4/6
+Spalten; vorgegeben Seite A, B oder gemischt; «Lösungen zum Umklappen» nur mit
+2 Spalten, dann auch ohne Schreiblinien; sonst Lösungsblatt und Testkopf) ·
+**Lückentext** (`gapFor`) · **Kärtchen** (2–4 pro Reihe, beidseitig). Bei
+Wortformen drucken Spickzettel und Üben ganze Tabellen (`PrTable`, leer sind nur
+die gewählten Formen). Die Wahl liegt unter `myvoci_druck`.
+
+- **Die Seiten teilt MyVoci selbst ein** (`PrFlow`: Blöcke unsichtbar messen,
+  `prPages` verteilt sie, das letzte Blatt ausgeglichen), nicht der Browser:
+  Die Vorschau zeigt so genau das Ergebnis, der Falz läuft übers ganze Blatt.
+  Nach dem Laden der Schriften wird einmal neu gemessen (`usePrFonts`), während des
+  Druckens nie: Die Messkopie ist dann `display: none`, alles fiele auf ein Blatt.
+- **Nie auf `document.fonts.ready` warten und neu zeichnen:** In Safari bis etwa
+  26.1 bleibt es erfüllt, während wieder eine Schrift lädt, das dreht sich endlos
+  und die Seite steht still. `document.fonts.load()` pro Schnitt (`PR_FONTS`, ein
+  neuer Schnitt auf den Blättern gehört dort hinein).
+- **Wiederkehrende Linien sind Pseudo-Elemente** ohne Platz im Layout: Ein Rahmen
+  von `.2mm` misst bei 2× 0.5 px und druckt 1 px, der Druck rutschte bis 11 mm.
+- **Mischung** (`prMix`): aus den Wörtern und einer Nummer pro Set (`seeds`), nicht
+  zufällig: Ein später gedrucktes Lösungsblatt passt noch (gleiche Auswahl).
+- **Formentabellen:** `prTabFit` wählt Spalten und Schrift so, dass kein Wort in der
+  Form umbricht, über `PR_ROWS` Zeilen kommen sie in Stücken mit Kopf.
+- Mit Testkopf sind die Hinweise aus (eigener Wert `headHints`), «Alle N Punkte
+  nötig» steht immer.
+- **Verborgen geladen** (Fenster in MyPath zu): Beobachter statt `resize`, `shown`
+  misst beim Zeigen neu.
+- Klassen nie `pr-1`, `pr-2` … nennen: So heissen in Tailwind Abstände rechts, die
+  Messkopie verlor damit pro Spalte Breite. Darum `pr-size1`, `pr-cards2`.
+- Zeilen tragen wie eine Runde `{ word, dir }` (`promptOf`, `promptHint` …). Die
+  Blätter hängen an einem `useMemo` (`paper`): Einstellungs-Kästchen und
+  Fenstergrösse zeichnen sie nicht neu.
+- Ein Blatt ist A4 samt Rand, 1 mm kürzer (sonst folgt gerundet ein leeres);
+  `@page` hat Rand 0. Das CSS steht als `<style>` in der Seite, nicht im
+  `<head>`: So gilt `@page` nur dort.
+- **Rückseite der Kärtchen:** jede Reihe rückwärts, leere Plätze zählen mit
+  (Wenden an der langen Kante). Schnittlinien nur vorn, hinten fielen kleine
+  Verschiebungen des Druckers auf.
+- Zahl der Schreiblinien aus der Länge der Lösung (`prLines`, `PR_SIZE`), höchstens
+  sechs pro Antwort und nie mehr, als auf ein Blatt passen.
+- **Safari vor 18.2** kennt die Ränder in `@page` nicht, es gelten jene des
+  Druckers: Ist der untere viel grösser, läuft jedes Blatt über. Bewusst offen,
+  `100vh` als Höhe schnitte neuere Safari-Versionen ab.
+- **Home-Bildschirm-App:** `window.print` tat unter iPadOS 27.0 nichts (WebKit
+  327504). Kommt kein `beforeprint`, steht ein Hinweis da (`prStuck`).
+- In der **MyPath-App** (iOS) druckt `window.print` die Seite von MyPath statt
+  den Rahmen (Brücke `mypathPrint`): dort ist der Knopf «Drucken» gesperrt (`noApp`).
+
 ## Modi
 
 `MODES` = write, pen, ink, cards, choice, match, gap, listen, speak, scramble, defense, parse, table
@@ -675,7 +732,7 @@ Vorlesen (abgebrochen, in der Pause stumm, kein Nachholen) und das Mikrofon
 (`stopRec`, danach «nichts verstanden»). Nicht angefasst: eine laufende
 MyScript-Anfrage (ein einzelner Abruf, keine Sitzung), die kurzen Übergänge in
 Zuordnen und Verteidigen (unter 2.5 s), Toasts, der QR-Scanner (MyPath gibt dem
-Rahmen keine Kamera). `GAME_API` ist dafür 2: das Spiel braucht `paused` und
+Rahmen keine Kamera). `PART.defense.api` ist dafür 2: das Spiel braucht `paused` und
 `useClock`.
 
 ## Stolpersteine (teuer erkauft)
@@ -727,7 +784,8 @@ Rahmen keine Kamera). `GAME_API` ist dafür 2: das Spiel braucht `paused` und
   schlägt im Lückentext eine alte Richtungswahl durch, die dort gar nicht
   angeboten wird: falsche Stimme, falsche Artikel-Toleranz.
 - **Der Rückfall eines Modus wird berechnet, nicht per Effekt gesetzt.**
-  `SetPage` hält die Wahl in `wanted`; `opts` ist daraus abgeleitet, mit
+  `SetPage` bekommt die Wahl als `wanted` vom Trainer (dort, damit sie nach Runde
+  und Drucken nicht auf jene des Links zurückfällt); `opts` ist daraus abgeleitet, mit
   `MODE_FALLBACK` (`ink` → `pen`, sonst `write`), wo `modeOff` greift. Mit dem
   alten Effekt sah «Direkt starten» (`go=1`) beim ersten Aufbau noch den
   ungültigen Modus und startete nie; so kehrt auch `ink` von selbst zurück,
@@ -991,8 +1049,8 @@ zurücksetzen — dagegen hilft nur die Sicherung.
   SVG-Filter (bremsen). Beim Üben und im Editor kein Rand: er lenkte neben
   der Karte ab. Die Set-Seite eines Links mit `go=1` schaltet ihn nur ein,
   wenn die Runde nicht startet (`useRand(!autoStart)`, dieselbe Bedingung
-  wie der Start, beim ersten Anzeigen festgehalten — `go` bleibt wahr,
-  solange der Trainer nicht neu zeichnet). `useRand(false)` nimmt ihn weg — die Fehlerseite einer
+  wie der Start, beim ersten Anzeigen festgehalten — `go` gilt nur beim ersten
+  Zeichnen). `useRand(false)` nimmt ihn weg — die Fehlerseite einer
   Route (`OpenError`) braucht das, der `<head>` hat ihn dort schon gesetzt.
   `Open` findet eigene Sets und Beispiele ohne Ladeschritt: dazwischen nahm
   die Übersicht beim Gehen den Rand weg und die Set-Seite setzte ihn erst
