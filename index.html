@@ -88,10 +88,11 @@
       });
 
       // Rand oben auf der Übersicht und der Set-Seite, nicht im Editor und
-      // nicht, wenn ein Link gleich die Runde startet (`go=1`) — sonst blitzte
+      // nicht, wenn ein Link gleich die Runde startet (`go=1`) oder die
+      // Druckseite öffnet (`print=1`) — sonst blitzte
       // er auf, bis React die Seite kennt. Danach hält `useRand` ihn nach.
       const NO_RAND = ['edit', 'new']; // Routen ohne Rand
-      if (!location.hash.slice(1).split('&').some((x) => x === 'go=1' || NO_RAND.includes(x.split('=')[0]))) {
+      if (!location.hash.slice(1).split('&').some((x) => x === 'go=1' || x === 'print=1' || NO_RAND.includes(x.split('=')[0]))) {
         html.dataset.rand = '';
         // Masken vorladen: die CDN-Skripte unten blockieren den Parser, der
         // <body> mit dem Rand käme sonst erst nach Babel dran. Nur der Satz des
@@ -2327,11 +2328,12 @@
     const withLang = (hash, lang = currentLang) => `${hash}${hash.endsWith('#') ? '' : '&'}l=${lang || currentLang}`;
     // Ein geteilter Übungs-Link trägt die Einstellungen als eigene Teile
     // (…&mode=write&dir=ab…); die Route ist der erste Teil, der weder Sprache
-    // noch Option ist. `go=1` startet die Übung ohne Einstellungsseite.
-    const OPT_KEYS = ['mode', 'pace', 'forms', 'dir', 'sel', 'upTo', 'range', 'from', 'to', 'order', 'level', 'hints', 'copy', 'exam', 'penOnly', 'timer', 'go'];
+    // noch Option ist. `go=1` startet die Übung ohne Einstellungsseite,
+    // `print=1` öffnet die Druckseite (Druckknopf pro Set in MyPath).
+    const OPT_KEYS = ['mode', 'pace', 'forms', 'dir', 'sel', 'upTo', 'range', 'from', 'to', 'order', 'level', 'hints', 'copy', 'exam', 'penOnly', 'timer', 'go', 'print'];
     const isOptPart = (x) => OPT_KEYS.includes(x.split('=')[0]);
     const routePart = () => hashParts().find((x) => !x.startsWith('l=') && !isOptPart(x)) || '';
-    const OPT_NUM = ['upTo', 'from', 'to', 'timer'], OPT_BOOL = ['forms', 'range', 'hints', 'copy', 'exam', 'penOnly', 'go'];
+    const OPT_NUM = ['upTo', 'from', 'to', 'timer'], OPT_BOOL = ['forms', 'range', 'hints', 'copy', 'exam', 'penOnly', 'go', 'print'];
     const optsFromHash = () => {
       const out = {};
       for (const part of hashParts().filter(isOptPart)) {
@@ -4216,7 +4218,11 @@
     // nicht nennt, kommt aus den Vorgaben, nie aus der Wahl des Empfängers —
     // sonst schnitt dessen gespeicherter Bereich eine geteilte Übung still zu
     // (Links von vor dem Schalter kennen `range` nicht).
-    const startOpts = (preset) => normOpts({ ...('sel' in preset ? DEFAULT_OPTS : loadOpts()), ...preset });
+    // Ein Druck-Link ohne `sel` meint das ganze Set: Die gemerkte Auswahl
+    // («zuletzt falsch», 1–20) sieht dort niemand, das Blatt wäre still kürzer.
+    // Modus, Toleranz und das Übrige bleiben die eigenen (nach «Zum Set»).
+    const WHOLE_SET = { sel: 'all', range: false, forms: false };
+    const startOpts = (preset) => normOpts({ ...('sel' in preset ? DEFAULT_OPTS : loadOpts()), ...(preset.print ? WHOLE_SET : {}), ...preset });
 
     // Bausteine der Set-Seite: Segment-Schalter für kleine Wahlen, Schalter
     // für Ja/Nein, eine Zeile «Beschriftung links, Wahl rechts» (auf dem
@@ -6140,6 +6146,8 @@
           if (api && +api !== PART[key].api) throw Object.assign(new Error('stale'), { stale: true });
           runJsx(code, true);
         }));
+    // Druck-Link: schon holen, während das Set geladen wird (Fehler meldet LoadedPart)
+    if (optsFromHash().print) loadPart('print').catch(() => {});
     // Laden in der Kopfzeile einer Runde: «Beenden» geht, solange es dauert.
     // Das Drucken ist keine Runde und hat schon hier seine eigene.
     const LoadedPart = ({ part, ...props }) => {
@@ -6250,7 +6258,6 @@
     // ---------- Trainer: Set-Seite → Runde → Ende ----------
     const NO_PROGRESS = {};
     const Trainer = ({ set, setKey, progress, onResult, onReset, onBack }) => {
-      const [stage, setStage] = useState({ kind: 'setup' });
       // Ohne Lernstand dasselbe leere Objekt: ein neues `{}` bei jedem Rendern
       // höbe die Memos der Set-Seite (Auswahl, Liste) auf.
       const prog = progress[setKey] || NO_PROGRESS;
@@ -6262,6 +6269,13 @@
       // wird. Die Wahl lebt hier: Nach einer Runde oder dem Drucken entsteht
       // die Set-Seite neu und nähme sonst wieder jene des Links.
       const [wanted, setWanted] = useState(() => startOpts(preset));
+      // `print=1`: gleich die Druckseite, «Zum Set» führt auf die Set-Seite. Ist
+      // nichts gewählt (Übungs-Link «zuletzt falsch»), steht sie von Anfang an da.
+      const [stage, setStage] = useState(() => {
+        const opts = { ...wanted, forms: hasForms(set) && !!wanted.forms };
+        const words = preset.print ? pickWords(opts.forms ? formSet(set) : set, opts, prog) : [];
+        return words.length ? { kind: 'print', opts, words } : { kind: 'setup' };
+      });
       const goRef = useRef(!!preset.go);
       const go = goRef.current;
       goRef.current = false;

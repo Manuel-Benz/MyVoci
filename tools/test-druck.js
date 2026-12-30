@@ -66,15 +66,18 @@ const STORE = {
   // Ein Abschnitt, der hängen bleibt, ist ein Fehler, hält die übrigen aber nicht auf
   const part = async (name, fn) => { try { await fn(); } catch (e) { check(false, `${name}: ${e.message.split('\n')[0]}`); } };
   const button = (name) => page.getByRole('button', { name });
-  // Set-Seite mit diesen Einstellungen, ohne die App neu zu laden
-  const setPage = async (id, druck, opts = {}) => {
+  // Adresse mit diesen Einstellungen öffnen, ohne die App neu zu laden
+  const go = async (hash, druck = {}, opts = {}) => {
     await page.evaluate(([druck, opts]) => {
       localStorage.setItem('myvoci_druck', JSON.stringify(druck));
       localStorage.setItem('myvoci_practice', JSON.stringify(opts));
       location.hash = '';
     }, [druck, opts]);
     await page.getByText('Meine Voci').first().waitFor();
-    await page.evaluate((id) => { location.hash = `#local=${id}`; }, id);
+    await page.evaluate((hash) => { location.hash = hash; }, hash);
+  };
+  const setPage = async (id, druck, opts) => {
+    await go(`#local=${id}`, druck, opts);
     await button(/Blatt einrichten/).waitFor();
   };
   const open = async (id, druck, opts) => {
@@ -258,16 +261,32 @@ const STORE = {
   });
   await part('Link', async () => {
     // Von Hand gewählter Bereich überlebt das Drucken, auch wenn der Link «alle» sagt
-    await setPage('s1', {});
-    await page.evaluate(() => { location.hash = ''; });
-    await page.getByText('Meine Voci').first().waitFor();
-    await page.evaluate(() => { location.hash = '#local=s1&mode=write&sel=all&range=0'; });
+    await go('#local=s1&mode=write&sel=all&range=0');
     await button(/Blatt einrichten/).waitFor();
     await page.getByText('nur einen Bereich').click();
     await page.locator('input[type=number]').nth(1).fill('7');
     await button(/Blatt einrichten.*7/).click();
     await button(/Zum Set/).click();
     check(await button(/Blatt einrichten.*7 /).count() === 1, 'zurück vom Drucken: der gewählte Bereich bleibt');
+  });
+  await part('Druck-Link', async () => {
+    // Wie der Druckknopf in MyPath: `print=1` öffnet die Druckseite, auch vor `go=1`
+    const own = { sel: 'all', range: true, from: 1, to: 3, forms: true, level: 'strict' };
+    await go('#local=s1&hints=0&go=1&print=1', {}, own);
+    await page.locator('.pr-sheet').first().waitFor();
+    check((await rows()).length === 45, 'Druck-Link: ganzes Set trotz gemerktem Bereich, geht vor go=1');
+    await button(/Zum Set/).click();
+    check(await button(/Blatt einrichten.*45 /).count() === 1 && await button(/Üben starten/).count() === 1, 'Druck-Link: «Zum Set» führt auf die Set-Seite, keine Runde startet');
+    check(await page.evaluate(() => JSON.parse(localStorage.getItem('myvoci_practice')).to) === 3, 'Druck-Link: die gemerkte Wahl bleibt');
+    await go('#local=s1&mode=write&sel=all&range=1&from=2&to=6&print=1');
+    await page.locator('.pr-sheet').first().waitFor();
+    check((await rows()).length === 5, 'Druck-Link mit Übung: ihre Auswahl');
+    await go('#local=s2&sel=all&range=0&forms=1&print=1');
+    await page.locator('.pr-sheet .pr-tab').first().waitFor();
+    check(await page.locator('.pr-sheet .pr-tab').count() === 3, 'Druck-Link mit Wortformen: Tabellen');
+    await go('#local=s1&sel=wrong&range=0&go=1&print=1');
+    await button(/Blatt einrichten/).waitFor();
+    check(!(await sheets()), 'Druck-Link ohne passende Wörter: Set-Seite');
   });
   check(errors.length === 0, `keine Fehler in der Konsole${errors.length ? ': ' + errors.join(' | ') : ''}`);
 

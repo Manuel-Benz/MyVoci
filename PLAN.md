@@ -10,7 +10,8 @@ gemischt, Lösungen zum Umklappen, Lösungsblatt, Testkopf), Lückentext und
 Kärtchen (2–4 pro Reihe, beidseitig). Bei Wortformen drucken Spickzettel und
 Üben ganze Tabellen. Neue Datei `drucken.jsx`, neuer Test `tools/test-druck.js`.
 Headless geprüft (PDFs aus Chromium). Offen: auf Papier (beidseitige Kärtchen),
-auf dem iPad (auch als Home-Bildschirm-App) und in MyPath ausprobieren.
+auf dem iPad (auch als Home-Bildschirm-App) und in MyPath ausprobieren. Dazu die
+Link-Option `print=1`: In MyPath öffnet der Druckknopf pro Set gleich die Druckseite.
 
 **Stand (28.12.2026):** **Durchsicht des ganzen Codes**, 18 Fehler behoben. Die
 wichtigsten: «Ordner freigeben» warf vorher gemachte Änderungen weg, eine

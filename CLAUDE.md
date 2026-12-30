@@ -577,6 +577,10 @@ Spalten; vorgegeben Seite A, B oder gemischt; «Lösungen zum Umklappen» nur mi
 Wortformen drucken Spickzettel und Üben ganze Tabellen (`PrTable`, leer sind nur
 die gewählten Formen). Die Wahl liegt unter `myvoci_druck`.
 
+- **Link `print=1`** (Druckknopf pro Set in MyPath): Der Trainer beginnt mit der
+  Druckseite, `print` geht `go` vor, «Zum Set» führt auf die Set-Seite. Ohne `sel`
+  im Link gilt das ganze Set (`WHOLE_SET` in `startOpts`), nicht die gemerkte Auswahl;
+  ein Übungs-Link druckt seine. Ist nichts gewählt, steht die Set-Seite da.
 - **Die Seiten teilt MyVoci selbst ein** (`PrFlow`: Blöcke unsichtbar messen,
   `prPages` verteilt sie, das letzte Blatt ausgeglichen), nicht der Browser:
   Die Vorschau zeigt so genau das Ergebnis, der Falz läuft übers ganze Blatt.
@@ -1063,7 +1067,7 @@ zurücksetzen — dagegen hilft nur die Sicherung.
   der Rand an React und kam erst nach Babel (~2.5 s); die CDN-Skripte im
   `<head>` blockieren den Parser, darum reicht statisches Markup allein nicht.
   Sichtbar nur mit `data-rand` am `<html>`: der `<head>` setzt es, wenn der
-  Hash weder `edit`/`new` (`NO_RAND`) noch `go=1` trägt, danach `useRand`
+  Hash weder `edit`/`new` (`NO_RAND`) noch `go=1` oder `print=1` trägt, danach `useRand`
   in `Selection`, `SetPage` und `OpenError`.
 - **Stufen** `fach-0…5`: neu = `--text-3` (mit `--linie` verschwand es im
   leeren Balken), dann von `--rot` über
